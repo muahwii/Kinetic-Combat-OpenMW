@@ -1,0 +1,5 @@
+MENU: scripts/kinetichitbox/menu.lua
+GLOBAL: scripts/kinetichitbox/global.lua
+PLAYER: scripts/kinetichitbox/player.lua
+NPC: scripts/kinetichitbox/actor.lua
+CREATURE: scripts/kinetichitbox/actor.lua

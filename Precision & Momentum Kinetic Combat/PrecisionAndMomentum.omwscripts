@@ -1,0 +1,10 @@
+MENU: scripts/BodyWeakpoints/menu.lua
+PLAYER: scripts/BodyWeakpoints/player.lua
+NPC: scripts/BodyWeakpoints/npc.lua
+GLOBAL: scripts/BodyWeakpoints/global.lua
+
+MENU: scripts/weaponcleave/menu.lua
+GLOBAL: scripts/weaponcleave/global.lua
+PLAYER: scripts/weaponcleave/player.lua
+NPC: scripts/weaponcleave/actor.lua
+CREATURE: scripts/weaponcleave/actor.lua

@@ -1,0 +1,113 @@
+local I = require('openmw.interfaces')
+
+I.Settings.registerPage({
+    key = 'WeaponCleavePage',
+    l10n = 'WeaponCleave',
+    name = 'Weapon Cleave',
+    description = 'Configure Two-Handed active mid-swing weapon dragging, weight momentum scaling, and shield-block deflection.',
+})
+
+I.Settings.registerGroup({
+    key = 'SettingsWeaponCleave',
+    page = 'WeaponCleavePage',
+    l10n = 'WeaponCleave',
+    name = 'Two-Handed Swing & Shield Settings',
+    permanentStorage = true,
+    settings = {
+        {
+            key = 'enabled',
+            renderer = 'checkbox',
+            name = 'Enable Weapon Cleave',
+            default = true,
+        },
+        {
+            key = 'weightScaling',
+            renderer = 'checkbox',
+            name = 'Weapon Weight Momentum & Slow Scaling',
+            description = 'Heavier weapons carry more damage through multiple enemies but cause stronger follow-through slowdown.',
+            default = true,
+        },
+        {
+            key = 'swingCooldown',
+            renderer = 'number',
+            name = 'Pause Between Cleave Swings (Seconds)',
+            description = 'Minimum cooldown before another two-handed swing can activate cleave dragging.',
+            default = 1.0,
+            argument = { min = 0.0, max = 5.0 },
+        },
+        {
+            key = 'allowWhiffDrag',
+            renderer = 'checkbox',
+            name = 'Drag Whiffed Swings Into Enemies',
+            description = 'Allows dragging an initially missed two-handed swing into an enemy mid-animation.',
+            default = true,
+        },
+        {
+            key = 'nonLethalSecondary',
+            renderer = 'checkbox',
+            name = 'Non-Lethal Secondary Targets',
+            default = true,
+        },
+        {
+            key = 'swingWindow',
+            renderer = 'number',
+            name = 'Active Swing Window (Seconds)',
+            description = 'How long after releasing a swing your blade stays active to drag into enemies.',
+            default = 0.40,
+            argument = { min = 0.15, max = 1.00 },
+        },
+        {
+            key = 'bladeArcCos',
+            renderer = 'number',
+            name = 'Blade Width (Cosine)',
+            description = 'Higher = tighter aim required (0.88 is ~56 deg, 0.75 is ~82 deg).',
+            default = 0.88,
+            argument = { min = 0.30, max = 0.98 },
+        },
+        {
+            key = 'reachBuffer',
+            renderer = 'number',
+            name = 'Extra Reach Forgiveness (Units)',
+            description = 'Extra reach added to Two-Handed weapons during drag-cleaves (default 30).',
+            default = 30,
+            argument = { integer = true, min = 0, max = 80 },
+        },
+        {
+            key = 'damageDecay',
+            renderer = 'number',
+            name = 'Base Damage Multiplier Per Extra Hit',
+            description = 'Baseline fraction of damage carried over per hit before weapon weight scaling (0.65 = 65%).',
+            default = 0.65,
+            argument = { min = 0.10, max = 1.00 },
+        },
+        {
+            key = 'maxExtraHits',
+            renderer = 'number',
+            name = 'Max Extra Targets Per Swing',
+            default = 4,
+            argument = { integer = true, min = 1, max = 10 },
+        },
+        {
+            key = 'fatiguePerHit',
+            renderer = 'number',
+            name = 'Base Fatigue Drain Per Extra Hit',
+            default = 5,
+            argument = { integer = true, min = 0, max = 30 },
+        },
+        {
+            key = 'slowPerStack',
+            renderer = 'number',
+            name = 'Base Follow-Through Speed Slow Per Hit',
+            description = 'Baseline Speed drain per hit before weapon weight scaling (0 disables speed slow).',
+            default = 12,
+            argument = { integer = true, min = 0, max = 40 },
+        },
+        {
+            key = 'shieldStopsCleave',
+            renderer = 'checkbox',
+            name = 'Shield Blocks Stop Cleave',
+            description = 'Halts your swing arc and applies recoil drag when an enemy shield blocks the attack.',
+            default = true,
+        },
+    },
+})
