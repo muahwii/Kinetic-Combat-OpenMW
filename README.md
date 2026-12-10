@@ -1,64 +1,23 @@
-# Precision and Momentum: Kinetic Combat
+**Title:** [Release] Precision & Momentum: Kinetic Combat & Hitbox Overhaul v1.1.0 (OpenMW 0.50 / 0.51+) — 3D Aimed Hitboxes, Weapon Cleaves, Directional Shields & Weapon-Class Armor Penetration
 
-**A different approach to combat in The Elder Scrolls III: Morrowind.**
+Hey everyone! I just pushed **v1.1.0** of **Precision & Momentum: Kinetic Combat & Hitbox Overhaul** for **OpenMW 0.50 / 0.51+** (with optional **VR** and **OpenMW 0.49** builds also available).
 
-Precision and Momentum is an ongoing combat overhaul for OpenMW, built around the idea that weapon choice, positioning, attack direction, and physical impact should matter in combat.
+It's a pure OpenMW-Lua combat overhaul that makes melee and ranged combat positional, physical, and symmetrical across both the player and NPCs—without needing to touch vanilla weapon records or break mod compatibility.
 
-Instead of relying on basic hit calculations, the project introduces a more detailed combat system where attacks interact with individual body parts, armor coverage, shields, and enemy positioning.
+### What's Included in v1.1.0
+* **3D Aimed Body Hitboxes (Humanoids & Creatures):** Uses deterministic 3D bounding-box scaling and aim-pitch ray projection rather than RNG rolls—landing headshots (concussions or helmet glances), weapon-arm disarms, torso hits, and leg cripples.
+* **2H Swing-Drag Cleaves & 1H Frontal Splash:** Two-handed sweeps cleave arcs with mid-swing dragging, while non-dagger 1H weapons hit up to 2 frontal targets on impact.
+* **Directional Shield Hitboxes:** Physical `CarriedLeft` shield contact filtering with a 2.5s block cooldown, 70% 2H/Spear shield-crush chip damage, and a 45% Max HP incoming survival cap so NPCs don't one-shot you on high-damage spikes.
+* **Distinct Weapon-Class Mechanics (Symmetrical for Player & NPCs):**
+  * **Spears & Charged Daggers (0.40s+ hold):** 55% chance to pierce straight through slot armor mitigation.
+  * **Bows, Crossbows & Thrown:** Flat 35% armor penetration on hit.
+  * **Maces, Clubs, Staves & Warhammers:** Blunt trauma armor penetration (18%–35%) + direct fatigue shock + 1H blunt durability damage.
+  * **1H & 2H Axes:** Heavy armor & shield condition degradation (15%–25% per hit) + STR/Axe-scaled penetration.
+* **Unified Script Settings & Mod Compatibility:** Everything lives under a single **Options -> Scripts -> Precision & Momentum** menu, auto-detects **N'Garde** to avoid parry/block conflicts, and renders concussion effects underneath the HUD layer so **Slim Enemy Bars** and status bars stay crystal clear.
 
-The project includes separate releases for standard OpenMW and OpenMW VR, with additional compatibility patches for other mods.
+*(Note: If you ran into a quarantined file on Nexus earlier, a browser rename had appended `.UPDATED` to the archive—clean `.zip` files are live now!)*
 
----
+* **Nexus Mods:** https://nexusmods.com
+* **GitHub:** https://github.com
 
-## Available Releases
-
-### Standard OpenMW
-
-The original version of Precision and Momentum, featuring spatial hit detection, weapon-specific armor mechanics, directional blocking, and momentum-based cleaving.
-
-**Supported versions:** OpenMW 0.49, 0.50, and 0.51+.
-
-### OpenMW VR
-
-An adapted version designed around physical VR combat.
-
-Includes controller-based attack direction, physical dagger swing detection, and adjustments for stereoscopic VR displays.
-
-**Supported version:** OpenMW 0.51 VR.
-
----
-
-## Additional Patches
-
-### Transporter Lights – Stale Object Fix
-
-A small compatibility patch addressing invalid object references in Transporter Lights - OpenMW.
-
-Designed to prevent errors when cached transporter NPC references become unavailable during gameplay.
-
----
-
-## Project Goals
-
-The main focus of Precision and Momentum is to make combat more dynamic without simply increasing damage values or enemy health.
-
-Weapon types should feel different, armor should provide protection based on where an attack lands, and positioning should influence how encounters play out.
-
-The project is also intended to work alongside other OpenMW gameplay modifications rather than replace every part of the existing combat ecosystem.
-
----
-
-## Development
-
-**Current main release:** 1.1.0
-
-**VR release:** 1.1.0-VR
-
-Development is ongoing, with continued work on combat behavior, compatibility, and improvements to the underlying Lua systems.
-
----
-
-## Credits
-
-SlimEnemyBars by fasmods for enemy health bar integration and UI layer compatibility.
-
+Would love to hear how the new weapon-class armor/fatigue profiles and 3D hitboxes feel in your load orders!
