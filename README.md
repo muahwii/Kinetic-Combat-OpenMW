@@ -1,36 +1,64 @@
-# Precision and Momentum: Kinetic Combat (OpenMW)
+# Precision and Momentum: Kinetic Combat
 
-A kinetic melee combat overhaul for *The Elder Scrolls III: Morrowind* on OpenMW 0.51+, featuring weapon-arc hitboxes, body weakpoints, and two-handed mid-swing weapon dragging.
+**A different approach to combat in The Elder Scrolls III: Morrowind.**
 
-## Overview
-*Precision and Momentum: Kinetic Combat* shifts Morrowind's melee combat away from static center-screen checks toward spatial, momentum-driven fights. Weapon reach, swing angles, turning into two-handed strikes, and where your attacks connect all shape every encounter.
+Precision and Momentum is an ongoing combat overhaul for OpenMW, built around the idea that weapon choice, positioning, attack direction, and physical impact should matter in combat.
 
-## What's Included
-* **Precision and Momentum (Core):** Adds two-handed mid-swing weapon dragging, kinetic momentum, and body weakpoint mechanics.
-* **Kinetic Hitbox Module:** Replaces static hit checks with physical weapon swing arc detection so spacing, reach, and footwork determine hits.
-* **Slim Enemy Bars Compatibility Patch (Optional):** Ensures clean enemy health and status bar behavior when using **Slim Enemy Bars** by fasmods alongside *Precision and Momentum*.
+Instead of relying on basic hit calculations, the project introduces a more detailed combat system where attacks interact with individual body parts, armor coverage, shields, and enemy positioning.
 
-## Features
-* **Precision Hitboxes:** Strikes register along your actual weapon swing trajectory rather than simple dice-roll cones.
-* **Body Weakpoints:** Hit specific zones on enemies for localized impact and precision strikes.
-* **Two-Handed Mid-Swing Weapon Dragging:** Turn into your swings with two-handed weapons to drag your hitbox arc mid-attack, catch moving enemies, and control crowd spacing.
-* **Built for OpenMW 0.51+:** Built cleanly around OpenMW's modern Lua API.
+The project includes separate releases for standard OpenMW and OpenMW VR, with additional compatibility patches for other mods.
 
-## Requirements
-* **OpenMW 0.51+**
+---
 
-## Installation
-1. Download the `.zip` archives you need from the [Releases](../../releases) page.
-2. Extract the mod folder(s) into your OpenMW mods directory.
-3. Add the folder path(s) to your `openmw.cfg` (or register them under **Data Directories** in the OpenMW Launcher).
-4. Enable the `.omwscripts` file(s) in the **Content Files** tab.
-   * *Load Order Note:* If using the **Slim Enemy Bars** patch, load it after both *Precision and Momentum* and *Slim Enemy Bars*.
+## Available Releases
 
-## Compatibility
-* **Slim Enemy Bars** by fasmods — Supported via the optional compatibility patch on the [Releases](../../releases) page.
-* Compatible with most texture, mesh, and quest mods that do not override the same OpenMW combat Lua hooks.
+### Standard OpenMW
 
-## License & Credits
-* **Author:** muahwii
-* **License:** Released under the [MIT License](LICENSE). You are free to use, modify, and include this mod in modpacks or forks as long as credit is kept.
-* Bug reports, feedback, and pull requests are welcome via the [Issues](../../issues) tab.
+The original version of Precision and Momentum, featuring spatial hit detection, weapon-specific armor mechanics, directional blocking, and momentum-based cleaving.
+
+**Supported versions:** OpenMW 0.49, 0.50, and 0.51+.
+
+### OpenMW VR
+
+An adapted version designed around physical VR combat.
+
+Includes controller-based attack direction, physical dagger swing detection, and adjustments for stereoscopic VR displays.
+
+**Supported version:** OpenMW 0.51 VR.
+
+---
+
+## Additional Patches
+
+### Transporter Lights – Stale Object Fix
+
+A small compatibility patch addressing invalid object references in Transporter Lights - OpenMW.
+
+Designed to prevent errors when cached transporter NPC references become unavailable during gameplay.
+
+---
+
+## Project Goals
+
+The main focus of Precision and Momentum is to make combat more dynamic without simply increasing damage values or enemy health.
+
+Weapon types should feel different, armor should provide protection based on where an attack lands, and positioning should influence how encounters play out.
+
+The project is also intended to work alongside other OpenMW gameplay modifications rather than replace every part of the existing combat ecosystem.
+
+---
+
+## Development
+
+**Current main release:** 1.1.0
+
+**VR release:** 1.1.0-VR
+
+Development is ongoing, with continued work on combat behavior, compatibility, and improvements to the underlying Lua systems.
+
+---
+
+## Credits
+
+SlimEnemyBars by fasmods for enemy health bar integration and UI layer compatibility.
+
