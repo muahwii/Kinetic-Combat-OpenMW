@@ -1,7 +1,7 @@
 ================================================================================
   PRECISION AND MOMENTUM: KINETIC COMBAT
   OpenMW Lua Combat Overhaul (0.49 / 0.50 / 0.51+)
-  Version 1.3.1
+  Version 1.3.2
 ================================================================================
 
 OVERVIEW
@@ -104,7 +104,7 @@ COMPATIBILITY & LOAD ORDER
 
 CREDITS
 -------
-  * SlimEnemyBars by fasmods — for enemy health bar integration and UI layer
+  * SlimEnemyBars by fasmods - for enemy health bar integration and UI layer
     compatibility.
 
 INSTALLATION

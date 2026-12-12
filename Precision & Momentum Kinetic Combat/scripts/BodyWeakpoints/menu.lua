@@ -2,7 +2,7 @@ local I = require('openmw.interfaces')
 
 I.Settings.registerPage({
     key = 'PrecisionAndMomentumPage',
-    l10n = 'BodyWeakpoints',
+    l10n = 'PrecisionAndMomentum',
     name = 'Precision & Momentum',
     description = 'Unified kinetic combat overhaul: active weapon cleave, weapon-class armor physics, directional shield blocking, and compact 3D hit zones.',
 })
@@ -10,10 +10,21 @@ I.Settings.registerPage({
 I.Settings.registerGroup({
     key = 'SettingsBodyWeakpointsGeneral',
     page = 'PrecisionAndMomentumPage',
-    l10n = 'BodyWeakpoints',
+    l10n = 'PrecisionAndMomentum',
     name = 'General & Rate Limiting',
     permanentStorage = true,
     settings = {
+        {
+            key = 'combatPreset',
+            renderer = 'select',
+            name = 'Combat Feel Preset',
+            description = 'Applies balanced damage, armor mitigation, proc rate, and cleave scaling profiles.',
+            default = 'standard',
+            argument = {
+                l10n = 'PrecisionAndMomentum',
+                items = { 'standard', 'brutal', 'tactical', 'arcade' },
+            },
+        },
         {
             key = 'enabled',
             renderer = 'checkbox',
@@ -49,10 +60,21 @@ I.Settings.registerGroup({
 I.Settings.registerGroup({
     key = 'SettingsBodyWeakpointsProcs',
     page = 'PrecisionAndMomentumPage',
-    l10n = 'BodyWeakpoints',
+    l10n = 'PrecisionAndMomentum',
     name = 'Proc Chances & Armor Mitigation',
     permanentStorage = true,
     settings = {
+        {
+            key = 'combatPreset',
+            renderer = 'select',
+            name = 'Combat Feel Preset',
+            description = 'Applies balanced damage, armor mitigation, proc rate, and cleave scaling profiles.',
+            default = 'standard',
+            argument = {
+                l10n = 'PrecisionAndMomentum',
+                items = { 'standard', 'brutal', 'tactical', 'arcade' },
+            },
+        },
         {
             key = 'headProcChance',
             renderer = 'number',
@@ -95,10 +117,21 @@ I.Settings.registerGroup({
 I.Settings.registerGroup({
     key = 'SettingsBodyWeakpointsDebuffs',
     page = 'PrecisionAndMomentumPage',
-    l10n = 'BodyWeakpoints',
+    l10n = 'PrecisionAndMomentum',
     name = 'Weakpoint Debuff Values',
     permanentStorage = true,
     settings = {
+        {
+            key = 'combatPreset',
+            renderer = 'select',
+            name = 'Combat Feel Preset',
+            description = 'Applies balanced damage, armor mitigation, proc rate, and cleave scaling profiles.',
+            default = 'standard',
+            argument = {
+                l10n = 'PrecisionAndMomentum',
+                items = { 'standard', 'brutal', 'tactical', 'arcade' },
+            },
+        },
         {
             key = 'headDmgMult',
             renderer = 'number',
@@ -143,3 +176,30 @@ I.Settings.registerGroup({
         },
     },
 })
+
+local storage = require('openmw.storage')
+
+local PRESET_VALUES = {
+    standard = { headDmgMult = 1.75, slotArReduction = 15, headProcChance = 15, armProcChance = 20, legProcChance = 25, damageDecay = 0.65, sweetSpotScale = 1.0 },
+    brutal   = { headDmgMult = 2.35, slotArReduction = 10, headProcChance = 28, armProcChance = 30, legProcChance = 35, damageDecay = 0.78, sweetSpotScale = 1.35 },
+    tactical = { headDmgMult = 1.60, slotArReduction = 28, headProcChance = 12, armProcChance = 25, legProcChance = 30, damageDecay = 0.55, sweetSpotScale = 1.15 },
+    arcade   = { headDmgMult = 2.00, slotArReduction = 8,  headProcChance = 22, armProcChance = 25, legProcChance = 30, damageDecay = 0.85, sweetSpotScale = 1.50 },
+}
+
+local genSec    = storage.playerSection('SettingsBodyWeakpointsGeneral')
+local procSec   = storage.playerSection('SettingsBodyWeakpointsProcs')
+local debuffSec = storage.playerSection('SettingsBodyWeakpointsDebuffs')
+local cleaveSec = storage.playerSection('SettingsWeaponCleave')
+
+genSec:subscribe(require('openmw.async'):callback(function(_, key)
+    if key ~= 'combatPreset' then return end
+    local p = PRESET_VALUES[genSec:get('combatPreset') or 'standard']
+    if not p then return end
+    debuffSec:set('headDmgMult', p.headDmgMult)
+    procSec:set('slotArReduction', p.slotArReduction)
+    procSec:set('headProcChance', p.headProcChance)
+    procSec:set('armProcChance', p.armProcChance)
+    procSec:set('legProcChance', p.legProcChance)
+    cleaveSec:set('damageDecay', p.damageDecay)
+    cleaveSec:set('sweetSpotScale', p.sweetSpotScale)
+end))

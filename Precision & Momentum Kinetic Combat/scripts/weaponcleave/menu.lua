@@ -3,7 +3,7 @@ local I = require('openmw.interfaces')
 I.Settings.registerGroup({
     key = 'SettingsWeaponCleave',
     page = 'PrecisionAndMomentumPage',
-    l10n = 'WeaponCleave',
+    l10n = 'PrecisionAndMomentum',
     name = 'Two-Handed Swing & Shield Settings',
     permanentStorage = true,
     settings = {
