@@ -1,15 +1,8 @@
 local I = require('openmw.interfaces')
 
-I.Settings.registerPage({
-    key = 'WeaponCleavePage',
-    l10n = 'WeaponCleave',
-    name = 'Weapon Cleave',
-    description = 'Configure Two-Handed active mid-swing weapon dragging, weight momentum scaling, and shield-block deflection.',
-})
-
 I.Settings.registerGroup({
     key = 'SettingsWeaponCleave',
-    page = 'WeaponCleavePage',
+    page = 'PrecisionAndMomentumPage',
     l10n = 'WeaponCleave',
     name = 'Two-Handed Swing & Shield Settings',
     permanentStorage = true,
@@ -102,6 +95,21 @@ I.Settings.registerGroup({
             default = 12,
             argument = { integer = true, min = 0, max = 40 },
         },
+                {
+            key = 'sweetSpotsEnabled',
+            renderer = 'checkbox',
+            name = 'Enable Weapon-Type Sweet Spots & Identities',
+            description = 'Spears (fastest, tip bonus, weak point-blank), Staves (fast tempo, high fatigue drain, weak cleave), Hammers (massive 1st hit, STR/Blunt-scaled armor crush, heavy drop-off), Axes (STR/Axe-scaled armor penetration), Long Blades (broad edge & crowd flow). Heavy weapons (>30 wt) scale from 1.5s at 50 STR down to normal speed at 100 STR; recovery also scales with Speed & Agility.',
+            default = true,
+        },
+        {
+            key = 'sweetSpotScale',
+            renderer = 'number',
+            name = 'Sweet Spot Bonus Scale',
+            description = 'Multiplier applied to weapon sweet-spot bonuses, fatigue shock, and STR/Skill-scaled armor penetration.',
+            default = 1.0,
+            argument = { min = 0.0, max = 2.5 },
+        },
         {
             key = 'shieldStopsCleave',
             renderer = 'checkbox',
@@ -111,3 +119,5 @@ I.Settings.registerGroup({
         },
     },
 })
+
+

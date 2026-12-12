@@ -1,28 +1,22 @@
-# Precision & Momentum: Kinetic Combat & Hitbox Overhaul (v1.1.0)
+# Precision & Momentum: Kinetic Combat & Hitbox Overhaul (v1.3.1)
 
-A pure OpenMW-Lua combat overhaul for **OpenMW 0.50 / 0.51+** (with optional **VR** and **OpenMW 0.49** builds) bringing deterministic 3D aimed hitboxes, multi-target cleaves, mid-swing momentum dragging, directional shield blocking, and symmetrical weapon-class armor/fatigue mechanics to both the player and NPCs.
+A pure OpenMW-Lua combat overhaul for **OpenMW 0.50 / 0.51+** (no ESP required) bringing deterministic 3D aimed hitboxes, multi-target 1H/2H cleaves, mid-swing momentum dragging, directional shield blocking, and symmetrical weapon-class armor/fatigue physics to both the player and NPCs.
 
-## What's New in v1.1.0
+## What's New in v1.3.1
 
-### Added
-* **Unified Settings Interface:** Merged `BodyWeakpoints` and `WeaponCleave` into a single **Precision & Momentum** page under `Options -> Scripts` with live global-storage synchronization across Player, NPC, and Creature contexts.
-* **Weapon-Class Armor & Fatigue Profiles (Symmetrical: Player & NPCs):**
-  * **Melee Piercing (Spears & Charged Daggers):** 55% per-swing probability (configurable) to bypass slot armor mitigation; daggers enforce a `>= 0.40s` minimum wind-up hold (configurable) and never cleave.
-  * **Ranged Projectiles (Bows, Crossbows, Thrown):** Consistent 35% armor penetration on impact, separated from melee armor-ignore rolls.
-  * **Blunt Weapons (1H Maces/Clubs, Staves, 2H Warhammers):** Blunt trauma armor penetration (`22%` on 1H Blunt, `18%` on Staves, `35%` STR/Blunt-scaled on 2H Warhammers) paired with direct fatigue shock (`+4` to `+16`) and `15%` armor/shield condition degradation on 1H Maces & Clubs.
-  * **Axes (1H War Axes & 2H Battle Axes):** Degrades equipped armor and shield condition on hit (`15%` per strike on 1H Axes, `25%` on 2H Battle Axes) alongside STR/Axe-scaled armor penetration.
-* **One-Handed Frontal-Arc Cleave:** Immediate frontal-arc splash on impact for non-dagger 1H melee weapons (`125`-unit reach, `2`-target cap, `55%` default damage carry-over).
-* **Directional Shield Hitbox & Survival Clamping:** Physical `CarriedLeft` shield contact filtering, `2.5s` per-defender block cooldown, `70%` 2H/Spear shield-crush chip-through damage, and a `45%` Max HP per-hit survival cap on incoming NPC attacks.
-* **N'Garde Compatibility:** Automatic runtime detection yielding parry/block/riposte authority to N'Garde while preserving cleave, hit-zone physics, and survival caps on unparried hits.
-* **HUD & Slim Enemy Bars Compatibility:** Headshot concussion darkening renders on OpenMW's `Scene` UI layer beneath `HUD` so health/magicka/fatigue bars and third-party UI widgets stay unobstructed.
+### Fixed & Improved
+- **Spear Thrust & Follow-Up Registration (SpearTwoWide):** Removed premature swing aborts on single-target drag weapons so extended spear thrusts deliver their first hit cleanly, cleared lingering multi-target cleave windows on primary hits so follow-up pokes never lock out, and prioritized thrust damage in whiff-thrust calculations.
+- **Synthetic Hit Combat AI & Mod Compatibility:** Enforced Combat AI targeting on primary extended hits above 20% HP so enemies stay aggroed while keeping MercyCAO, Surrender, and Knockout flee/surrender logic intact.
+- **GRIP Stance Compatibility (Map::At Freeze Fix) & 1H Release Handling:** Prevented whiff-drag synthetic Combat.onHit calls from passing runtime-generated GRIP records (Generated:), wrapped Combat.onHit in a safe pcall health/fatigue fallback, and cleaned up 1H release handling.
+- **N'Garde Compatibility:** Yielded P&M's timed parry window when N'Garde is active so parry and riposte mechanics never double-trigger.
+- **Timed Parry & Riposte Wiring:** Connected WeaponCleave_Parried (-22 attacker fatigue) and WeaponCleave_GrantRiposte (1.6s +30% damage riposte window) across actor and player handlers.
 
-### Fixed
-* Replaced random melee hit-zone weights with deterministic 3D bounding-box scaling and aim-pitch ray projection across humanoids and quadruped/low-profile creatures.
-* Fixed Lua syntax/scope issues in `BodyWeakpoints/player.lua`, `weaponcleave/player.lua`, and `weaponcleave/actor.lua`.
-* Cleaned double-encoded UTF-8 HUD notification strings in `BodyWeakpoints/npc.lua` and removed all development backup files from release packages.
+### Previous Highlights (v1.2.0 – v1.3.0)
+- **Full Combat HUD Localization (l10n/PrecisionAndMomentum/en.yaml):** Migrated combat notifications to OpenMW core.l10n.
+- **120 Hz C++ Shockwaves & QPC Profiling (OpenMW_NativeLoader SDK v12+):** Heavy cleaves (>= 18 DMG) and timed parries emit 120 Hz C++ physics shockwaves with sub-microsecond QPC profiling and standalone fallback.
+- **Sub-Frame Swept 1H + 2H Blade Arc Interpolation:** Swept yaw interpolation (isInSweptArc) prevents fast camera flicks from tunneling past thin targets.
 
 ## Quick Install
-1. Download the `.zip` archive matching your OpenMW version (`0.50 / 0.51+`, `VR`, or `0.49`) from **Assets** below.
-2. Install via **Mod Organizer 2** or extract into a mod folder and register in `openmw.cfg`.
-3. Enable the `.omwscripts` entries in the OpenMW Launcher (or MO2) and customize values anytime under **Options -> Scripts -> Precision & Momentum**.
-
+1. Download PrecisionAndMomentum-KineticCombat-Hitbox-0.50-0.51-v1.3.1.zip from Releases (or Nexus Mods).
+2. Extract and enable via **Mod Organizer 2** or add data=... and content=PrecisionAndMomentum.omwscripts near the bottom of openmw.cfg.
+3. Customize any setting in-game under **Options -> Scripts -> Precision & Momentum**.

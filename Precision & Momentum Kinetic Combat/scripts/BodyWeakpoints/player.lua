@@ -2,10 +2,13 @@ local self = require('openmw.self')
 local types = require('openmw.types')
 local util = require('openmw.util')
 local core = require('openmw.core')
+local L = core.l10n('PrecisionAndMomentum')
 local ui = require('openmw.ui')
 local ambient = require('openmw.ambient')
 local storage = require('openmw.storage')
 local I = require('openmw.interfaces')
+local function bw_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end
+
 
 local secGeneral = storage.playerSection('SettingsBodyWeakpointsGeneral')
 local secProcs   = storage.playerSection('SettingsBodyWeakpointsProcs')
@@ -249,9 +252,9 @@ local function applyHeadDebuff(duration, silent)
     headDebuffTimer = dur
     setBlindOverlay(true)
     if not silent then
-        core.sendGlobalEvent('BodyWeakpoints_RequestHeadWeakness', { player = self.object })
+        bw_nativeRumble(0.95, 1.0, 260); core.sendGlobalEvent('BodyWeakpoints_RequestHeadWeakness', { player = self.object })
         ambient.playSound(HEAD_BLIND_SOUND)
-        ui.showMessage(string.format('Headshot — Concussed! (Blind, -%d Int & Weakness to Normal Weapons for %.1fs)',
+        ui.showMessage(string.format('Headshot - Concussed! (Blind, -%d Int & Weakness to Normal Weapons for %.1fs)',
             intPenalty, dur))
     end
 end
@@ -270,7 +273,7 @@ local function clearHeadDebuff(notify)
     headDebuffTimer = 0
     setBlindOverlay(false)
     if notify then
-        ui.showMessage('Your vision clears.')
+        ui.showMessage(L('vision_clears'))
     end
 end
 
@@ -280,43 +283,234 @@ local function tryDisarm()
     if not weapon or not types.Weapon.objectIsInstance(weapon) then
         return false
     end
-    core.sendGlobalEvent('BodyWeakpoints_Disarm', {
+    bw_nativeRumble(0.85, 0.45, 200); core.sendGlobalEvent('BodyWeakpoints_Disarm', {
         player = self.object,
         weapon = weapon,
     })
     return true
 end
 
-local function resolveBodyZone(attack)
-    local isMelee = (attack.sourceType == 'melee')
-    local swingType = attack.type and string.lower(tostring(attack.type)) or nil
+local function pm_getCompactBounds(actor)
+    local bbox = actor:getBoundingBox()
+    local s = math.max(0.1, actor.scale or 1)
+    if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
+        local hx = math.max(4.0, bbox.halfSize.x)
+        local hy = math.max(4.0, bbox.halfSize.y)
+        local hz = math.max(6.0, bbox.halfSize.z)
+        return hx, hy, hz * 2.0
+    end
+    return 18.0 * s, 18.0 * s, 124.0 * s
+end
 
-    if isMelee and swingType and SWING_WEIGHTS[swingType] then
-        return rollWeightedZone(SWING_WEIGHTS[swingType])
+local function resolveBodyZone(attack)
+    local hx, hy, height = pm_getCompactBounds(self)
+    local halfWidth = math.max(hx, hy)
+    local isQuadruped = (halfWidth > height * 0.80)
+    local yaw = self.rotation:getYaw()
+    local fwdVec = util.vector3(math.sin(yaw), math.cos(yaw), 0)
+    local rightVec = util.vector3(math.cos(yaw), -math.sin(yaw), 0)
+
+    local hitOffset = nil
+    if attack and attack.hitPos then
+        hitOffset = attack.hitPos - self.position
+    else
+        local atk = attack and attack.attacker or nil
+        if atk and atk:isValid() then
+            local dx = self.position.x - atk.position.x
+            local dy = self.position.y - atk.position.y
+            local horizDist = math.sqrt(dx * dx + dy * dy)
+            local _, _, atkHeight = pm_getCompactBounds(atk)
+            local atkEyeZ = atk.position.z + (atkHeight * 0.88)
+            local pitch = atk.rotation:getPitch()
+            local impactZ = atkEyeZ - (math.tan(pitch) * horizDist)
+            local atkYaw = atk.rotation:getYaw()
+            local atkFwdX = math.sin(atkYaw)
+            local atkFwdY = math.cos(atkYaw)
+            local projX = atk.position.x + (atkFwdX * horizDist) - self.position.x
+            local projY = atk.position.y + (atkFwdY * horizDist) - self.position.y
+            hitOffset = util.vector3(projX, projY, impactZ - self.position.z)
+        end
     end
 
-    if attack.hitPos then
-        local height = getPlayerHeight()
-        local offset = attack.hitPos - self.position
-        local ratio = math.max(0, math.min(1, offset.z / height))
+    if hitOffset then
+        local zRatio = math.max(0.0, math.min(1.0, hitOffset.z / math.max(1.0, height)))
+        local lateralDist = math.abs(rightVec:dot(hitOffset))
+        local forwardDist = fwdVec:dot(hitOffset)
 
-        local yaw = self.rotation:getYaw()
-        local rightVec = util.vector3(math.cos(yaw), -math.sin(yaw), 0)
-        local lateralDist = math.abs(rightVec:dot(offset)) / self.scale
-
-        if ratio >= HEAD_THRESHOLD then
-            return 'head'
-        elseif ratio >= ARM_MIN_RATIO and ratio <= ARM_MAX_RATIO and lateralDist >= ARM_LATERAL_MIN then
-            return 'arm'
-        elseif ratio < LEGS_THRESHOLD then
-            return 'legs'
+        if isQuadruped then
+            if zRatio < 0.30 then
+                return 'legs'
+            elseif forwardDist >= (halfWidth * 0.65) and zRatio >= 0.35 then
+                return 'head'
+            elseif lateralDist >= (halfWidth * 0.52) then
+                return 'arm'
+            end
+            return 'torso'
+        else
+            if zRatio >= 0.85 then
+                return 'head'
+            elseif zRatio < 0.34 then
+                return 'legs'
+            elseif zRatio >= 0.36 and zRatio <= 0.83 and lateralDist >= (halfWidth * 0.45) then
+                return 'arm'
+            end
+            return 'torso'
         end
     end
 
     return 'torso'
 end
 
+
+-- === SYMMETRICAL NPC KINETIC COMBAT RULES, 0.4s DAGGER CHARGE GATE & 45% MAX HP CAP (v1.1.0) ===
+local PM_DAGGER_MIN_HOLD_SECONDS = 0.40
+local pm_npcLastSwingTimes = {}
+
+local function pm_isNPCOrCreature(actor)
+    if not actor or not actor:isValid() then return false end
+    return types.NPC.objectIsInstance(actor) or types.Creature.objectIsInstance(actor)
+end
+
+local function pm_isDaggerTag(wType, wTag)
+    if wType ~= types.Weapon.TYPE.ShortBladeOneHand or not wTag then return false end
+    return string.find(wTag, "dagger", 1, true) ~= nil
+        or string.find(wTag, "dirk", 1, true) ~= nil
+        or string.find(wTag, "stiletto", 1, true) ~= nil
+        or string.find(wTag, "knife", 1, true) ~= nil
+        or string.find(wTag, "shank", 1, true) ~= nil
+        or string.find(wTag, "tanto", 1, true) ~= nil
+end
+
+local function pm_getWeaponInfo(actor)
+    if not actor or not actor:isValid() then return nil, nil end
+    if not types.NPC.objectIsInstance(actor) and not types.Player.objectIsInstance(actor) then
+        return nil, nil
+    end
+    local eq = types.Actor.getEquipment(actor)
+    local w = eq and eq[types.Actor.EQUIPMENT_SLOT.CarriedRight]
+    if not w or not w:isValid() or not types.Weapon.objectIsInstance(w) then return nil, nil end
+    local rec = types.Weapon.record(w)
+    if not rec then return nil, nil end
+    local idLower = string.lower((rec.id or "") .. " " .. (rec.name or ""))
+    return rec.type, idLower
+end
+
+local function pm_isNpcDaggerChargeValid(attacker)
+    if not attacker or not types.NPC.objectIsInstance(attacker) then return false end
+    local now = core.getSimulationTime()
+    local lastT = pm_npcLastSwingTimes[attacker.id]
+    pm_npcLastSwingTimes[attacker.id] = now
+    if not lastT then return false end
+    return (now - lastT) >= PM_DAGGER_MIN_HOLD_SECONDS
+end
+
+local function pm_playerHasShield()
+    local eq = types.Actor.getEquipment(self)
+    local s = eq and eq[types.Actor.EQUIPMENT_SLOT.CarriedLeft]
+    return s ~= nil and s:isValid() and types.Armor.objectIsInstance(s)
+end
+
+local function pm_playerHasAnyBodyArmor()
+    local eq = types.Actor.getEquipment(self)
+    if not eq then return false end
+    for slot, item in pairs(eq) do
+        if item and item:isValid() and types.Armor.objectIsInstance(item) and slot ~= types.Actor.EQUIPMENT_SLOT.CarriedLeft then
+            return true
+        end
+    end
+    return false
+end
+
+local function pm_chipPlayerArmor(multiplier)
+    local eq = types.Actor.getEquipment(self)
+    if not eq then return end
+    for _, item in pairs(eq) do
+        if item and item:isValid() and types.Armor.objectIsInstance(item) then
+            local data = types.Item.itemData(item)
+            if data and data.condition and data.condition > 0 then
+                data.condition = math.max(0, math.floor(data.condition * multiplier))
+            end
+        end
+    end
+end
+
+local function pm_applyIncomingKineticRulesAndCap(attack)
+    if not attack or not attack.damage or not attack.damage.health or attack.damage.health <= 0 then return end
+    local attacker = attack.attacker
+    if not pm_isNPCOrCreature(attacker) then return end
+
+    local wType, wTag = pm_getWeaponInfo(attacker)
+    if wType then
+        local isStaff  = (wType == types.Weapon.TYPE.BluntTwoWide) or (wTag and string.find(wTag, "staff", 1, true) ~= nil)
+        local isDagger = pm_isDaggerTag(wType, wTag)
+
+        if wType == types.Weapon.TYPE.SpearTwoWide or (isDagger and pm_isNpcDaggerChargeValid(attacker)) then
+            local penBonus = 1.15
+            if pm_playerHasShield() then
+                penBonus = penBonus + 0.15
+            elseif not pm_playerHasAnyBodyArmor() then
+                penBonus = penBonus + 0.20
+            end
+            attack.damage.health = attack.damage.health * penBonus
+        elseif isStaff then
+            attack.damage.fatigue = (attack.damage.fatigue or 0) + 8
+        elseif wType == types.Weapon.TYPE.BluntOneHand then
+            attack.damage.fatigue = (attack.damage.fatigue or 0) + 4
+            pm_chipPlayerArmor(0.85)
+        end
+    end
+
+    local health = types.Actor.stats.dynamic.health(self)
+    local maxHp = math.max(1, (health and health.base) or 1)
+    local hitCap = maxHp * 0.45
+    if attack.damage.health > hitCap then
+        attack.damage.health = hitCap
+    end
+end
+-- === END SYMMETRICAL NPC KINETIC COMBAT RULES ===
+local pm_lastParryTrigger = -100
+local pm_wasParryInput = false
+local pm_wasWeaponReady = false
+
+local function pm_isNGardeActivePlayer()
+    return (I and (I.NGarde ~= nil or I.ngarde ~= nil))
+        or (core.contentFiles and (core.contentFiles.has("ngarde.omwscripts") or core.contentFiles.has("NGarde.omwscripts") or core.contentFiles.has("ngarde.esp") or core.contentFiles.has("NGarde.esp")))
+end
+
+local function pm_tryTimedParry(attack)
+    if pm_isNGardeActivePlayer() then return false end
+    if not attack or not attack.attacker or not attack.damage or not attack.damage.health or attack.damage.health <= 0 then return false end
+    if attack.sourceType and attack.sourceType ~= I.Combat.ATTACK_SOURCE_TYPES.Melee then return false end
+    local now = core.getSimulationTime()
+    if (now - pm_lastParryTrigger) > 0.28 then return false end
+    local eq = types.Actor.getEquipment(self)
+    local hasWeapon = eq and eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] ~= nil
+    if not hasWeapon and not pm_playerHasShield() then return false end
+    local dx = attack.attacker.position.x - self.position.x
+    local dy = attack.attacker.position.y - self.position.y
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist <= 0.001 then return false end
+    local yaw = self.rotation:getYaw()
+    local dot = (dx * math.sin(yaw) + dy * math.cos(yaw)) / dist
+    if dot < 0.42 then return false end
+    pm_lastParryTrigger = -100
+    attack.damage.health = math.max(0, math.floor(attack.damage.health * 0.15))
+    attack.attacker:sendEvent('WeaponCleave_Parried', { fatigueDrain = 22 })
+    self:sendEvent('WeaponCleave_GrantRiposte', { duration = 1.6 })
+    bw_nativeRumble(0.85, 0.95, 110)
+    if I.OpenMWNative and (I.OpenMWNative.version or 0) >= 12 and I.OpenMWNative.spawnPhysicsBody then
+        local p = self.position
+        I.OpenMWNative.spawnPhysicsBody("pam_parry", p.x, p.y, p.z + 105, math.sin(yaw) * 540, math.cos(yaw) * 540, 190, -820, p.z)
+    end
+    ui.showMessage(L('parry_riposte'))
+    return true
+end
+
 local function onHit(attack)
+    if attack and not attack.isWeaponCleave and attack.damage and attack.damage.health and attack.damage.health > 0 then bw_nativeRumble(math.min(1.0, 0.20 + attack.damage.health/60.0), math.min(1.0, 0.30 + attack.damage.health/50.0), 95) end
+    if attack and attack.isWeaponCleave then return end
+    pm_tryTimedParry(attack)
+    pm_applyIncomingKineticRulesAndCap(attack)
     if not getOpt(secGeneral, 'enabled', true) then return end
     if not attack.damage or not attack.damage.health or attack.damage.health <= 0 then
         return
@@ -362,22 +556,22 @@ local function onHit(attack)
 
     if not canTriggerWeakpointProc() or not rollProcSuccess(zone) then
         if zone == 'head' then
-            ui.showMessage('Head Hit! (Glanced)')
+            ui.showMessage(L('head_glanced'))
         elseif zone == 'arm' then
-            ui.showMessage('Arm Hit!')
+            ui.showMessage(L('arm_hit'))
         elseif zone == 'legs' then
-            ui.showMessage('Leg Hit!')
+            ui.showMessage(L('leg_hit'))
         end
         return
     end
 
     if rollSlotArmorBlock(zone, slotAR) then
         if zone == 'head' then
-            ui.showMessage('Head Hit — Your helmet deflected the concussion!')
+            ui.showMessage(L('head_deflected'))
         elseif zone == 'arm' then
-            ui.showMessage('Arm Hit — Your arm armor prevented a disarm!')
+            ui.showMessage(L('arm_prevented'))
         elseif zone == 'legs' then
-            ui.showMessage('Leg Hit — Your leg armor absorbed the blow!')
+            ui.showMessage(L('leg_absorbed'))
         end
         return
     end
@@ -386,9 +580,9 @@ local function onHit(attack)
 
     if zone == 'arm' then
         if tryDisarm() then
-            ui.showMessage('Arm Hit — Your weapon was knocked from your hand!')
+            ui.showMessage(L('arm_disarmed'))
         else
-            ui.showMessage('Arm Hit!')
+            ui.showMessage(L('arm_hit'))
         end
     elseif zone == 'head' then
         applyHeadDebuff(nil, false)
@@ -399,13 +593,24 @@ end
 
 I.Combat.addOnHitHandler(onHit)
 
+local function onParryFrameUpdate()
+    local st = types.Actor.getStance(self)
+    local inWeapon = (st == types.Actor.STANCE.Weapon)
+    local pressed = input.isActionPressed(input.ACTION.Use)
+    if (inWeapon and not pm_wasWeaponReady) or (inWeapon and pressed and not pm_wasParryInput) then
+        pm_lastParryTrigger = core.getSimulationTime()
+    end
+    pm_wasWeaponReady = inWeapon
+    pm_wasParryInput = pressed
+end
+
 local debugInterface = {
     toggle = function()
         debugMode = not debugMode
         ui.showMessage('BodyWeakpoints Debug: ' .. (debugMode and 'ON' or 'OFF'))
     end,
     ar = function()
-        ui.showMessage(string.format('Slot AR — Head: %.1f | Torso: %.1f | Arms: %.1f | Legs: %.1f',
+        ui.showMessage(string.format('Slot AR - Head: %.1f | Torso: %.1f | Arms: %.1f | Legs: %.1f',
             getZoneEffectiveAR('head'),
             getZoneEffectiveAR('torso'),
             getZoneEffectiveAR('arm'),
@@ -416,9 +621,9 @@ local debugInterface = {
     end,
     arm = function()
         if tryDisarm() then
-            ui.showMessage('[DEBUG] Arm Hit — Disarmed!')
+            ui.showMessage('[DEBUG] Arm Hit - Disarmed!')
         else
-            ui.showMessage('[DEBUG] Arm Hit — No weapon equipped to drop.')
+            ui.showMessage('[DEBUG] Arm Hit - No weapon equipped to drop.')
         end
     end,
     legs = function()
@@ -438,6 +643,7 @@ return {
         end,
 
         onUpdate = function(dt)
+            onParryFrameUpdate()
             if headDebuffTimer > 0 then
                 headDebuffTimer = headDebuffTimer - dt
                 if headDebuffTimer <= 0 then
@@ -464,6 +670,15 @@ return {
         end,
     },
     eventHandlers = {
+        WeaponCleave_NpcSecondaryHit = function(data)
+            if data and data.damage and data.damage > 0 then bw_nativeRumble(0.35, 0.50, 90) end
+            if not data or not data.damage or data.damage <= 0 then return end
+            local health = types.Actor.stats.dynamic.health(self)
+            local maxHp = math.max(1, (health and health.base) or 1)
+            local hitCap = maxHp * 0.45
+            local finalDmg = math.min(data.damage, hitCap)
+            health.current = math.max(0, health.current - finalDmg)
+        end,
         BodyWeakpoints_ApplyBurden = function(data)
             if data and data.spellId then
                 types.Actor.activeSpells(self):add({
@@ -471,7 +686,7 @@ return {
                     effects = { 0 },
                     caster = self.object,
                 })
-                ui.showMessage('Leg Hit — Rooted by 1000 Burden for 5 seconds!')
+                ui.showMessage(L('leg_rooted'))
             end
         end,
         BodyWeakpoints_ApplyHeadWeakness = function(data)

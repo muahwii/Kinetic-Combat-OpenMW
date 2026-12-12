@@ -1,15 +1,15 @@
 local I = require('openmw.interfaces')
 
 I.Settings.registerPage({
-    key = 'BodyWeakpointsPage',
+    key = 'PrecisionAndMomentumPage',
     l10n = 'BodyWeakpoints',
-    name = 'BodyWeakpoints',
-    description = 'Locational combat weakpoints, per-slot armor mitigation, and directional NPC targeting.',
+    name = 'Precision & Momentum',
+    description = 'Unified kinetic combat overhaul: active weapon cleave, weapon-class armor physics, directional shield blocking, and compact 3D hit zones.',
 })
 
 I.Settings.registerGroup({
     key = 'SettingsBodyWeakpointsGeneral',
-    page = 'BodyWeakpointsPage',
+    page = 'PrecisionAndMomentumPage',
     l10n = 'BodyWeakpoints',
     name = 'General & Rate Limiting',
     permanentStorage = true,
@@ -48,7 +48,7 @@ I.Settings.registerGroup({
 
 I.Settings.registerGroup({
     key = 'SettingsBodyWeakpointsProcs',
-    page = 'BodyWeakpointsPage',
+    page = 'PrecisionAndMomentumPage',
     l10n = 'BodyWeakpoints',
     name = 'Proc Chances & Armor Mitigation',
     permanentStorage = true,
@@ -94,7 +94,7 @@ I.Settings.registerGroup({
 
 I.Settings.registerGroup({
     key = 'SettingsBodyWeakpointsDebuffs',
-    page = 'BodyWeakpointsPage',
+    page = 'PrecisionAndMomentumPage',
     l10n = 'BodyWeakpoints',
     name = 'Weakpoint Debuff Values',
     permanentStorage = true,

@@ -1,3 +1,20 @@
+local I = require('openmw.interfaces')
+local function pm_getNativeFlickMult() if I.OpenMWNative and I.OpenMWNative.getMouseVelocity then local v=I.OpenMWNative.getMouseVelocity(); local spd=(v and v.peakSpeed) or 0; if spd > 900 then local mult = 1.0 + math.min(0.20, (spd - 900) / 13000.0); if I.OpenMWNative.setOverlayBanner then I.OpenMWNative.setOverlayBanner(string.format("KINETIC FLICK! %.0f px/s (+%.0f%% DMG)", spd, (mult-1)*100), 1400) end; return mult end end return 1.0 end
+local function pm_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end
+local pm_physSeq = 0
+local function pm_nativeShockwave(yaw, speed, zVel)
+    if I.OpenMWNative and (I.OpenMWNative.version or 0) >= 12 and I.OpenMWNative.spawnPhysicsBody then
+        pm_physSeq = pm_physSeq + 1
+        local p = self.position
+        I.OpenMWNative.spawnPhysicsBody("pam_hit_" .. tostring(pm_physSeq), p.x, p.y, p.z + 95, math.sin(yaw) * speed, math.cos(yaw) * speed, zVel, -980, p.z)
+    end
+end
+local function pm_profBegin(tag)
+    if I.OpenMWNative and (I.OpenMWNative.version or 0) >= 10 and I.OpenMWNative.beginProfile then I.OpenMWNative.beginProfile(tag) end
+end
+local function pm_profEnd(tag)
+    if I.OpenMWNative and (I.OpenMWNative.version or 0) >= 10 and I.OpenMWNative.endProfile then I.OpenMWNative.endProfile(tag) end
+end
 local self = require('openmw.self')
 local nearby = require('openmw.nearby')
 local types = require('openmw.types')
@@ -9,12 +26,41 @@ local storage = require('openmw.storage')
 local Actor, Weapon = types.Actor, types.Weapon
 local settings = storage.playerSection('SettingsWeaponCleave')
 
+local PM_DAGGER_MIN_HOLD_PLAYER = 0.40
+local PM_1H_CLEAVE_RANGE = 125
+
+local function pm_isDaggerWeaponPlayer(weapon)
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return false end
+    local rec = Weapon.record(weapon)
+    if not rec or rec.type ~= Weapon.TYPE.ShortBladeOneHand then return false end
+    local idLower = string.lower((rec.id or "") .. " " .. (rec.name or ""))
+    return string.find(idLower, "dagger", 1, true) ~= nil
+        or string.find(idLower, "dirk", 1, true) ~= nil
+        or string.find(idLower, "stiletto", 1, true) ~= nil
+        or string.find(idLower, "knife", 1, true) ~= nil
+        or string.find(idLower, "shank", 1, true) ~= nil
+        or string.find(idLower, "tanto", 1, true) ~= nil
+end
+
+local function pm_isOneHandCleaveWeapon(weapon)
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return false end
+    if pm_isDaggerWeaponPlayer(weapon) then return false end
+    local rec = Weapon.record(weapon)
+    if not rec then return false end
+    local wt = rec.type
+    return wt == Weapon.TYPE.ShortBladeOneHand
+        or wt == Weapon.TYPE.LongBladeOneHand
+        or wt == Weapon.TYPE.BluntOneHand
+        or wt == Weapon.TYPE.AxeOneHand
+end
+
 local BASE_REACH = 128
 local MIN_DAMAGE = 1
 
 local TWO_HAND_ANIM_GROUPS = {
     'weapontwohand',
     'weapontwowide',
+    'weapononehand',
 }
 
 local activeSwing = nil
@@ -22,8 +68,16 @@ local wasAttackHeld = false
 local wasInWeaponStance = false
 local stanceReadyTime = 0
 local windupStart = 0
+local lastChargeDuration = 0
+
+local function isStaffWeapon(weapon)
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return false end
+    local rec = Weapon.record(weapon)
+    return rec and rec.type == Weapon.TYPE.BluntTwoWide
+end
 local pendingRelease = nil
 local lastSwingStartTime = -100
+    lastChargeDuration = 0
 
 local function getSetting(key, fallback)
     local val = settings:get(key)
@@ -66,7 +120,7 @@ local function getReach(weapon)
     return (BASE_REACH * ((rec and rec.reach) or 1.0)) + buffer
 end
 
-local function isTwoHandedMeleeWeapon(weapon)
+ function isTwoHandedMeleeWeapon(weapon)
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
         return false
     end
@@ -75,9 +129,20 @@ local function isTwoHandedMeleeWeapon(weapon)
     local wt = rec.type
     return wt == Weapon.TYPE.LongBladeTwoHand
         or wt == Weapon.TYPE.BluntTwoClose
-        or wt == Weapon.TYPE.BluntTwoWide
         or wt == Weapon.TYPE.AxeTwoHand
-        or wt == Weapon.TYPE.SpearTwoWide
+end
+
+local function isSingleTargetDragWeapon(weapon)
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
+        return false
+    end
+    local rec = Weapon.record(weapon)
+    if not rec then return false end
+    return rec.type == Weapon.TYPE.SpearTwoWide or rec.type == Weapon.TYPE.BluntTwoWide
+end
+
+local function isDragEligibleWeapon(weapon)
+    return isTwoHandedMeleeWeapon(weapon) or isSingleTargetDragWeapon(weapon) or pm_isOneHandCleaveWeapon(weapon)
 end
 
 local function getWeightFactor(weapon)
@@ -92,14 +157,159 @@ local function getWeightFactor(weapon)
     return math.min(1.0, math.max(0.0, (weight - 10) / 65))
 end
 
+local function getHeavyWeaponSwingMult(weapon)
+    if not getSetting('sweetSpotsEnabled', true) then return 1.0 end
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return 1.0 end
+    local rec = Weapon.record(weapon)
+    local weight = (rec and rec.weight) or 0
+    if weight <= 30 then
+        return 1.0
+    end
+
+    local okStr, strStat = pcall(function() return types.Actor.stats.attributes.strength(self) end)
+    local strVal = (okStr and strStat and strStat.modified) or 50
+
+    local excessWeightFactor = math.min(1.25, math.max(0.85, 0.85 + ((weight - 30.0) / 100.0)))
+    local basePenaltyAt50 = 0.50 * excessWeightFactor
+
+    local t = (strVal - 50.0) / 50.0
+    local mult = (1.0 + basePenaltyAt50) - (basePenaltyAt50 * t)
+    return math.min(1.85, math.max(0.90, mult))
+end
+
+local function getAttributeRecoveryMult()
+    local okSpd, spdStat = pcall(function() return types.Actor.stats.attributes.speed(self) end)
+    local okAgi, agiStat = pcall(function() return types.Actor.stats.attributes.agility(self) end)
+    local spd = (okSpd and spdStat and spdStat.modified) or 50
+    local agi = (okAgi and agiStat and agiStat.modified) or 50
+    local avg = (spd + agi) * 0.5
+    local mult = 1.0 - ((avg - 50.0) * 0.005)
+    return math.min(1.30, math.max(0.60, mult))
+end
+
+local EARLY_TIER_PATTERNS = { "iron", "steel", "imperial", "chitin", "silver", "nordic" }
+
+local function isEarlyMetalWeapon(weapon)
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return false end
+    local id = string.lower(tostring(weapon.recordId or ""))
+    for _, pat in ipairs(EARLY_TIER_PATTERNS) do
+        if string.find(id, pat, 1, true) ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
+
+local function getWeaponCooldownMult(weapon)
+    local attrMult = getAttributeRecoveryMult()
+    local heavyMult = getHeavyWeaponSwingMult(weapon)
+    if not getSetting('sweetSpotsEnabled', true) then return attrMult * heavyMult end
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return attrMult * heavyMult end
+    local rec = Weapon.record(weapon)
+    if not rec then return attrMult * heavyMult end
+    local wt = rec.type
+    local classMult = 1.0
+    if wt == Weapon.TYPE.SpearTwoWide then
+        classMult = 0.55
+    elseif wt == Weapon.TYPE.BluntTwoWide then
+        classMult = 0.82
+    elseif wt == Weapon.TYPE.LongBladeTwoHand then
+        classMult = 0.90
+    elseif wt == Weapon.TYPE.BluntTwoClose then
+        classMult = 1.10
+    end
+    return classMult * attrMult * heavyMult
+end
+
+local function getWeaponClassDecayOffset(weapon)
+    if not getSetting('sweetSpotsEnabled', true) then return 0.0 end
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return 0.0 end
+    local rec = Weapon.record(weapon)
+    if not rec then return 0.0 end
+    local wt = rec.type
+    if wt == Weapon.TYPE.BluntTwoWide or wt == Weapon.TYPE.BluntTwoClose then
+        return -0.22
+    elseif wt == Weapon.TYPE.SpearTwoWide then
+        return -0.15
+    elseif wt == Weapon.TYPE.LongBladeTwoHand then
+        return 0.08
+    end
+    return 0.0
+end
+
+local function getArmorPenPowerMult(wt)
+    local okStr, strStat = pcall(function() return types.Actor.stats.attributes.strength(self) end)
+    local strVal = (okStr and strStat and strStat.modified) or 50
+    local strMult = math.min(1.75, math.max(0.50, 0.50 + (strVal / 100.0)))
+
+    local skillVal = 50
+    if wt == Weapon.TYPE.AxeTwoHand then
+        local okSk, sk = pcall(function() return types.NPC.stats.skills.axe(self) end)
+        skillVal = (okSk and sk and sk.modified) or 50
+    elseif wt == Weapon.TYPE.BluntTwoClose then
+        local okSk, sk = pcall(function() return types.NPC.stats.skills.bluntweapon(self) end)
+        skillVal = (okSk and sk and sk.modified) or 50
+    end
+    local skillMult = math.min(1.60, math.max(0.50, 0.50 + (skillVal / 100.0)))
+
+    return strMult * skillMult
+end
+
+local function getSweetSpotProfile(weapon, dist, maxRange, isFirstTarget)
+    if not getSetting('sweetSpotsEnabled', true) then
+    if pm_isDaggerWeaponPlayer(weapon) and lastChargeDuration >= PM_DAGGER_MIN_HOLD_PLAYER then return 1.15, 0, 0.30 end
+        return 1.0, 0, 0.0
+    end
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
+        return 1.0, 0, 0.0
+    end
+    local rec = Weapon.record(weapon)
+    if not rec then return 1.0, 0, 0.0 end
+
+    local ratio = dist / math.max(1, maxRange)
+    local scale = math.max(0.0, getSetting('sweetSpotScale', 1.0))
+    local wt = rec.type
+
+    if wt == Weapon.TYPE.SpearTwoWide then
+        if ratio >= 0.68 then
+            return 1.0 + (0.25 * scale), math.floor(10 * scale + 0.5), 0.0
+        elseif ratio < 0.35 then
+            return math.max(0.50, 1.0 - (0.20 * scale)), 0, 0.0
+        end
+    elseif wt == Weapon.TYPE.BluntTwoWide then
+        if ratio >= 0.55 and ratio <= 0.95 then
+            return 1.0 + (0.08 * scale), math.floor(16 * scale + 0.5), 0.0
+        end
+    elseif wt == Weapon.TYPE.BluntTwoClose then
+        if ratio >= 0.60 and ratio <= 0.95 then
+            local bonus = isFirstTarget and 0.25 or 0.10
+            local pen = math.min(0.85, 0.35 * scale * getArmorPenPowerMult(wt))
+            return 1.0 + (bonus * scale), math.floor(14 * scale + 0.5), pen
+        end
+    elseif wt == Weapon.TYPE.AxeTwoHand then
+        if ratio >= 0.60 and ratio <= 0.95 then
+            local pen = math.min(0.85, 0.30 * scale * getArmorPenPowerMult(wt))
+            return 1.0 + (0.20 * scale), 0, pen
+        end
+    elseif wt == Weapon.TYPE.LongBladeTwoHand then
+        if ratio >= 0.45 and ratio <= 0.95 then
+            return 1.0 + (0.15 * scale), 0, 0.0
+        end
+    end
+
+    return 1.0, 0, 0.0
+end
+
 local function getEffectiveDecay(weapon)
     local baseDecay = getSetting('damageDecay', 0.65)
     if not getSetting('weightScaling', true) then
         return baseDecay
     end
     local wf = getWeightFactor(weapon)
-    local adjusted = baseDecay + ((wf - 0.5) * 0.36)
-    return math.min(0.92, math.max(0.20, adjusted))
+    local earlyBonus = isEarlyMetalWeapon(weapon) and 0.06 or 0.0
+    local adjusted = baseDecay + ((wf - 0.5) * 0.36) + earlyBonus + getWeaponClassDecayOffset(weapon)
+    return math.min(0.92, math.max(0.12, adjusted))
 end
 
 local function getEffectiveSlowAndFatigue(weapon)
@@ -110,8 +320,10 @@ local function getEffectiveSlowAndFatigue(weapon)
     end
     local wf = getWeightFactor(weapon)
     local heavyMult = 0.70 + (wf * 0.80)
-    return math.max(1, math.floor(baseFatigue * heavyMult + 0.5)),
-           math.max(0, math.floor(baseSlow * heavyMult + 0.5))
+    local metalFatigueRelief = isEarlyMetalWeapon(weapon) and 1 or 0
+    local metalSlowRelief = isEarlyMetalWeapon(weapon) and 2 or 0
+    return math.max(1, math.floor(baseFatigue * heavyMult + 0.5) - metalFatigueRelief),
+           math.max(0, math.floor(baseSlow * heavyMult + 0.5) - metalSlowRelief)
 end
 
 local function getWhiffBaseDamage(weapon, charge)
@@ -119,8 +331,14 @@ local function getWhiffBaseDamage(weapon, charge)
     if not rec then
         return 6
     end
-    local minDmg = rec.slashMinDamage or rec.chopMinDamage or rec.thrustMinDamage or 4
-    local maxDmg = rec.slashMaxDamage or rec.chopMaxDamage or rec.thrustMaxDamage or minDmg
+    local minDmg, maxDmg
+    if rec.type == Weapon.TYPE.SpearTwoWide then
+        minDmg = rec.thrustMinDamage or rec.slashMinDamage or rec.chopMinDamage or 4
+        maxDmg = rec.thrustMaxDamage or rec.slashMaxDamage or rec.chopMaxDamage or minDmg
+    else
+        minDmg = rec.slashMinDamage or rec.chopMinDamage or rec.thrustMinDamage or 4
+        maxDmg = rec.slashMaxDamage or rec.chopMaxDamage or rec.thrustMaxDamage or minDmg
+    end
     return math.max(4, math.floor(minDmg + ((maxDmg - minDmg) * charge)))
 end
 
@@ -161,8 +379,18 @@ local function onCleaveTrigger(data)
     if not getSetting('enabled', true) then return end
 
     local weapon = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
-    if not isTwoHandedMeleeWeapon(weapon) then return end
+    if isSingleTargetDragWeapon(weapon) then
+        lastSwingStartTime = now
+        activeSwing = nil
+        pendingRelease = nil
+        return
+    end
+    if not isTwoHandedMeleeWeapon(weapon) and not pm_isOneHandCleaveWeapon(weapon) then return end
 
+    if isStaffWeapon(weapon) and lastChargeDuration < 1.0 then
+        onShieldBlocked()
+        return
+    end
     local dmg = data.rawDamage or 0
     if dmg <= 0 then return end
 
@@ -178,7 +406,62 @@ local function onCleaveTrigger(data)
         return
     end
 
-    local cooldown = getSetting('swingCooldown', 1.0)
+    if pm_isOneHandCleaveWeapon(weapon) then
+        local cooldown1H = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon)
+        if (now - lastSwingStartTime) < cooldown1H then
+            return
+        end
+        lastSwingStartTime = now
+        local maxRange1H = getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE)
+        local carryFrac  = getSetting('oneHandCleaveCarryPct', 55) / 100.0
+        local cleaveDmg  = math.max(MIN_DAMAGE, math.floor(dmg * carryFrac + 0.5))
+        local yaw1H      = self.rotation:getYaw()
+        local fwdX       = math.sin(yaw1H)
+        local fwdY       = math.cos(yaw1H)
+        local bestTarget = nil
+        local bestDist   = maxRange1H + 1
+
+        for _, actor in ipairs(nearby.actors) do
+            if actor:isValid() and actor.id ~= self.id and actor.id ~= data.primaryTargetId then
+                local isAlive = true
+                local okDead, deadVal = pcall(function() return Actor.isDead(actor) end)
+                if okDead and deadVal then isAlive = false end
+                if isAlive and (types.NPC.objectIsInstance(actor) or types.Creature.objectIsInstance(actor)) then
+                    local dx = actor.position.x - self.position.x
+                    local dy = actor.position.y - self.position.y
+                    local dz = math.abs((actor.position.z or 0) - (self.position.z or 0))
+                    local dist = math.sqrt(dx * dx + dy * dy)
+                    if dist > 0 and dist <= maxRange1H and dz <= 95 and dist < bestDist then
+                        local dot = (dx * fwdX + dy * fwdY) / dist
+                        if dot >= 0.35 then
+                            bestDist = dist
+                            bestTarget = actor
+                        end
+                    end
+                end
+            end
+        end
+
+        if bestTarget then
+            if (cleaveDmg or 0) >= 18 then pm_nativeShockwave(yaw1H, 720, 140) end
+            pm_nativeRumble(math.min(1.0, 0.25 + (cleaveDmg or 10)/70.0), math.min(1.0, 0.35 + (cleaveDmg or 10)/60.0), 110); bestTarget:sendEvent('WeaponCleave_TakeHit', {
+                attacker = self,
+                weapon = weapon,
+                damage = math.max(1, math.floor(cleaveDmg * pm_getNativeFlickMult() + 0.5)),
+                nonLethal = getSetting('nonLethalSecondary', true),
+            })
+            local fatiguePerHit, slowPerStack = getEffectiveSlowAndFatigue(weapon)
+            local fatigue = Actor.stats.dynamic.fatigue(self)
+            fatigue.current = math.max(0, fatigue.current - fatiguePerHit)
+            core.sendGlobalEvent('WeaponCleave_ApplySwingDrag', {
+                player = self,
+                extraHits = 1,
+                slowPerStack = slowPerStack,
+            })
+        end
+        return
+    end
+    local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon)
     if (now - lastSwingStartTime) < cooldown then
         return
     end
@@ -187,9 +470,9 @@ local function onCleaveTrigger(data)
     activeSwing = {
         endTime = now + window,
         weapon = weapon,
-        currentDamage = dmg,
-        decayRate = getEffectiveDecay(weapon),
-        maxRange = getReach(weapon),
+        currentDamage = math.max(1, math.floor(dmg * pm_getNativeFlickMult() + 0.5)),
+        decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
+        maxRange = pm_isOneHandCleaveWeapon(weapon) and PM_1H_CLEAVE_RANGE or getReach(weapon),
         prevYaw = self.rotation:getYaw(),
         extraHits = 0,
         hasFirstTarget = true,
@@ -206,7 +489,7 @@ local function onShieldBlocked()
     if not getSetting('shieldStopsCleave', true) then return end
 
     local weapon = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
-    if not isTwoHandedMeleeWeapon(weapon) and not activeSwing then return end
+    if not isDragEligibleWeapon(weapon) and not activeSwing then return end
 
     pendingRelease = nil
     if activeSwing then
@@ -241,7 +524,7 @@ local function onUpdate(dt)
     wasInWeaponStance = inWeaponStance
 
     local weapon = inWeaponStance and Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight) or nil
-    local validTwoHander = isTwoHandedMeleeWeapon(weapon)
+    local validTwoHander = isDragEligibleWeapon(weapon)
 
     if not validTwoHander or now < stanceReadyTime then
         if activeSwing and not validTwoHander then finishSwing() end
@@ -258,13 +541,18 @@ local function onUpdate(dt)
             windupStart = now
         end
     elseif wasAttackHeld and not held then
-        local cooldown = getSetting('swingCooldown', 1.0)
-        if getSetting('allowWhiffDrag', true) and (now - lastSwingStartTime) >= cooldown then
-            local charge = math.min(1.0, math.max(0.35, (now - windupStart) / 0.65))
-            pendingRelease = {
-                expires = now + 0.12,
-                charge = charge,
-            }
+        lastChargeDuration = now - windupStart
+        local isGeneratedGripRecord = weapon and weapon:isValid() and (string.find(tostring(weapon.recordId or ""), "^Generated:") ~= nil)
+        if not pm_isOneHandCleaveWeapon(weapon) and not isGeneratedGripRecord then
+            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon)
+            local staffChargeOk = (not isStaffWeapon(weapon)) or (lastChargeDuration >= 1.0)
+            if staffChargeOk and getSetting('allowWhiffDrag', true) and (now - lastSwingStartTime) >= cooldown then
+                local charge = math.min(1.0, math.max(0.35, (now - windupStart) / (0.65 * getHeavyWeaponSwingMult(weapon))))
+                pendingRelease = {
+                    expires = now + 0.12,
+                    charge = charge,
+                }
+            end
         end
     end
     wasAttackHeld = held
@@ -272,7 +560,7 @@ local function onUpdate(dt)
     if pendingRelease and not held then
         if now > pendingRelease.expires or activeSwing then
             pendingRelease = nil
-        elseif isTwoHandAnimPlaying() then
+        elseif isSingleTargetDragWeapon(weapon) or (not pm_isOneHandCleaveWeapon(weapon) and not pm_isDaggerWeaponPlayer(weapon) and isTwoHandAnimPlaying()) then
             local baseDmg = getWhiffBaseDamage(weapon, pendingRelease.charge)
 
             lastSwingStartTime = now
@@ -280,8 +568,8 @@ local function onUpdate(dt)
                 endTime = now + getSetting('swingWindow', 0.40),
                 weapon = weapon,
                 currentDamage = baseDmg,
-                decayRate = getEffectiveDecay(weapon),
-                maxRange = getReach(weapon),
+                decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
+                maxRange = pm_isOneHandCleaveWeapon(weapon) and PM_1H_CLEAVE_RANGE or getReach(weapon),
                 prevYaw = self.rotation:getYaw(),
                 extraHits = 0,
                 hasFirstTarget = false,
@@ -295,7 +583,7 @@ local function onUpdate(dt)
 
     if not activeSwing then return end
 
-    local maxExtraHits = getSetting('maxExtraHits', 4)
+    local maxExtraHits = pm_isOneHandCleaveWeapon(activeSwing.weapon) and 1 or getSetting('maxExtraHits', 4)
     if (activeSwing.weapon and not activeSwing.weapon:isValid())
        or now >= activeSwing.endTime
        or activeSwing.blocked
@@ -325,6 +613,7 @@ local function onUpdate(dt)
                 if isInSweptArc(targetYaw, prevYaw, currYaw, coneCos) then
                     table.insert(hits, {
                         actor = actor,
+                        dist = dist,
                         sweepOrder = math.abs(normalizeAngle(targetYaw - prevYaw)),
                     })
                 end
@@ -345,29 +634,58 @@ local function onUpdate(dt)
 
         activeSwing.hitIds[entry.actor.id] = true
 
+        local singleTargetDrag = isSingleTargetDragWeapon(activeSwing.weapon)
         local isFirstTargetOfSwing = not activeSwing.hasFirstTarget
         if isFirstTargetOfSwing then
             activeSwing.hasFirstTarget = true
             activeSwing.isWhiffStart = false
         else
-            activeSwing.currentDamage = activeSwing.currentDamage * decay
             activeSwing.extraHits = activeSwing.extraHits + 1
+            local stepDecay = decay
+            if activeSwing.extraHits >= 3 then
+                stepDecay = stepDecay * 0.45
+            end
+            activeSwing.currentDamage = activeSwing.currentDamage * stepDecay
         end
 
-        local dmg = math.floor(activeSwing.currentDamage)
+        local sweetMult, fatigueBonus, armorPen = getSweetSpotProfile(
+            activeSwing.weapon,
+            entry.dist or activeSwing.maxRange,
+            activeSwing.maxRange,
+            isFirstTargetOfSwing
+        )
+        local dmg = math.floor(activeSwing.currentDamage * sweetMult)
         if dmg < MIN_DAMAGE then
             finishSwing()
             return
         end
 
-        entry.actor:sendEvent('WeaponCleave_TakeHit', {
+        if (dmg or 0) >= 18 then pm_nativeShockwave(self.rotation:getYaw(), 780, 160) end
+        pm_nativeRumble(math.min(1.0, 0.25 + (dmg or 10)/70.0), math.min(1.0, 0.35 + (dmg or 10)/60.0), 110); entry.actor:sendEvent('WeaponCleave_TakeHit', {
             attacker = self,
             weapon = (activeSwing.weapon and activeSwing.weapon:isValid()) and activeSwing.weapon or nil,
-            damage = dmg,
+            damage = math.max(1, math.floor(dmg * pm_getNativeFlickMult() * consumeRiposteMult() + 0.5)),
+            fatigueDamage = fatigueBonus,
+            armorPen = armorPen,
             isFirstTarget = isFirstTargetOfSwing,
             nonLethal = nonLethal,
         })
+        if singleTargetDrag then
+            finishSwing()
+            return
+        end
     end
+end
+
+local riposteExpiresAt = 0
+
+local function consumeRiposteMult()
+    local now = core.getSimulationTime()
+    if riposteExpiresAt > now then
+        riposteExpiresAt = 0
+        return 1.30
+    end
+    return 1.0
 end
 
 local function reset()
@@ -378,11 +696,12 @@ local function reset()
     windupStart = 0
     pendingRelease = nil
     lastSwingStartTime = -100
+    lastChargeDuration = 0
 end
 
 return {
     engineHandlers = {
-        onUpdate = onUpdate,
+        onUpdate = function(dt) pm_profBegin('PrecisionMomentum_Update'); onUpdate(dt); pm_profEnd('PrecisionMomentum_Update') end,
         onLoad = reset,
         onInit = reset,
     },
@@ -394,5 +713,14 @@ return {
                 Actor.activeSpells(self):add({ id = data.spellId, effects = { 0 } })
             end
         end,
+        WeaponCleave_GrantRiposte = function(data)
+            local dur = (data and data.duration) or 1.6
+            riposteExpiresAt = core.getSimulationTime() + dur
+        end,
     }
 }
+
+
+
+
+

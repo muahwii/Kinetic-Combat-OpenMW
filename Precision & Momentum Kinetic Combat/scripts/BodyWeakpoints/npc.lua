@@ -63,6 +63,18 @@ local RANGED_TYPES = {
     [types.Weapon.TYPE.MarksmanCrossbow] = true,
     [types.Weapon.TYPE.MarksmanThrown] = true,
 }
+local function isStaffWeapon(weapon)
+    if not weapon or not weapon:isValid() or not types.Weapon.objectIsInstance(weapon) then return false end
+    local rec = types.Weapon.record(weapon)
+    return rec and rec.type == types.Weapon.TYPE.BluntTwoWide
+end
+
+local function isSpearWeapon(weapon)
+    if not weapon or not weapon:isValid() or not types.Weapon.objectIsInstance(weapon) then return false end
+    local rec = types.Weapon.record(weapon)
+    return rec and rec.type == types.Weapon.TYPE.SpearTwoWide
+end
+
 
 local ZONE_SLOTS = {
     head  = { types.Actor.EQUIPMENT_SLOT.Helmet },
@@ -95,6 +107,7 @@ local SLOT_REF_WEIGHT = {
     [types.Actor.EQUIPMENT_SLOT.RightGauntlet] = 5.0,
     [types.Actor.EQUIPMENT_SLOT.Greaves]       = 15.0,
     [types.Actor.EQUIPMENT_SLOT.Boots]         = 20.0,
+    [types.Actor.EQUIPMENT_SLOT.CarriedLeft] = 10.0,
 }
 
 -- NPC Debuff State
@@ -142,6 +155,19 @@ local function getArmorSkillForPiece(record, slot)
     end
 end
 
+local function getUnarmoredZoneAR()
+    if not types.NPC.objectIsInstance(self) then
+        return 0
+    end
+    local unarmored = getSkillValue(types.NPC.stats.skills.unarmored(self))
+    if unarmored < 25 then
+        return 0
+    end
+    local base1 = core.getGMST('fUnarmoredBase1') or 0.1
+    local base2 = core.getGMST('fUnarmoredBase2') or 0.065
+    return base1 * base2 * unarmored * unarmored
+end
+
 local function getZoneEffectiveAR(zone)
     local slots = ZONE_SLOTS[zone]
     if not slots then return 0 end
@@ -162,7 +188,7 @@ local function getZoneEffectiveAR(zone)
         end
     end
 
-    if totalWeight == 0 then return 0 end
+    if totalWeight == 0 then return getUnarmoredZoneAR() end
     return totalAR / totalWeight
 end
 
@@ -241,29 +267,71 @@ local function tryDisarm()
     return true
 end
 
-local function resolveBodyZone(attack)
-    local isMelee = (attack.sourceType == 'melee')
-    local swingType = attack.type and string.lower(tostring(attack.type)) or nil
+local function pm_getNpcCompactBounds(actor)
+    local bbox = actor:getBoundingBox()
+    local s = math.max(0.1, actor.scale or 1)
+    if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
+        local hx = math.max(4.0, bbox.halfSize.x)
+        local hy = math.max(4.0, bbox.halfSize.y)
+        local hz = math.max(6.0, bbox.halfSize.z)
+        return hx, hy, hz * 2.0
+    end
+    return 18.0 * s, 18.0 * s, 124.0 * s
+end
 
-    if isMelee and swingType and SWING_WEIGHTS[swingType] then
-        return rollWeightedZone(SWING_WEIGHTS[swingType])
+local function resolveBodyZone(attack)
+    local hx, hy, height = pm_getNpcCompactBounds(self)
+    local halfWidth = math.max(hx, hy)
+    local isQuadruped = (halfWidth > height * 0.80)
+    local yaw = self.rotation:getYaw()
+    local fwdVec = util.vector3(math.sin(yaw), math.cos(yaw), 0)
+    local rightVec = util.vector3(math.cos(yaw), -math.sin(yaw), 0)
+
+    local hitOffset = nil
+    if attack and attack.hitPos then
+        hitOffset = attack.hitPos - self.position
+    else
+        local atk = attack and attack.attacker or nil
+        if atk and atk:isValid() then
+            local dx = self.position.x - atk.position.x
+            local dy = self.position.y - atk.position.y
+            local horizDist = math.sqrt(dx * dx + dy * dy)
+            local _, _, atkHeight = pm_getNpcCompactBounds(atk)
+            local atkEyeZ = atk.position.z + (atkHeight * 0.88)
+            local pitch = atk.rotation:getPitch()
+            local impactZ = atkEyeZ - (math.tan(pitch) * horizDist)
+            local atkYaw = atk.rotation:getYaw()
+            local atkFwdX = math.sin(atkYaw)
+            local atkFwdY = math.cos(atkYaw)
+            local projX = atk.position.x + (atkFwdX * horizDist) - self.position.x
+            local projY = atk.position.y + (atkFwdY * horizDist) - self.position.y
+            hitOffset = util.vector3(projX, projY, impactZ - self.position.z)
+        end
     end
 
-    if attack.hitPos then
-        local height = getActorHeight()
-        local offset = attack.hitPos - self.position
-        local ratio = math.max(0, math.min(1, offset.z / height))
+    if hitOffset then
+        local zRatio = math.max(0.0, math.min(1.0, hitOffset.z / math.max(1.0, height)))
+        local lateralDist = math.abs(rightVec:dot(hitOffset))
+        local forwardDist = fwdVec:dot(hitOffset)
 
-        local yaw = self.rotation:getYaw()
-        local rightVec = util.vector3(math.cos(yaw), -math.sin(yaw), 0)
-        local lateralDist = math.abs(rightVec:dot(offset)) / self.scale
-
-        if ratio >= HEAD_THRESHOLD then
-            return 'head'
-        elseif ratio >= ARM_MIN_RATIO and ratio <= ARM_MAX_RATIO and lateralDist >= ARM_LATERAL_MIN then
-            return 'arm'
-        elseif ratio < LEGS_THRESHOLD then
-            return 'legs'
+        if isQuadruped then
+            if zRatio < 0.30 then
+                return 'legs'
+            elseif forwardDist >= (halfWidth * 0.65) and zRatio >= 0.35 then
+                return 'head'
+            elseif lateralDist >= (halfWidth * 0.52) then
+                return 'arm'
+            end
+            return 'torso'
+        else
+            if zRatio >= 0.85 then
+                return 'head'
+            elseif zRatio < 0.34 then
+                return 'legs'
+            elseif zRatio >= 0.36 and zRatio <= 0.83 and lateralDist >= (halfWidth * 0.45) then
+                return 'arm'
+            end
+            return 'torso'
         end
     end
 
@@ -301,7 +369,34 @@ local function onHit(attack)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + LEGS_FATIGUE_BONUS
     end
 
+    local atkWeapon = attack.weapon or (attack.attacker and types.Actor.getEquipment(attack.attacker, types.Actor.EQUIPMENT_SLOT.CarriedRight))
+    if isStaffWeapon(atkWeapon) then
+        attack.damage.fatigue = (attack.damage.fatigue or 0) + 12
+    end
+
     local arMitigation = slotAR * SLOT_AR_DMG_REDUCTION
+    if isSpearWeapon(atkWeapon) then
+        local shieldAR = getEquippedShieldAR()
+        local effectiveTargetAR = math.max(slotAR, shieldAR)
+        if effectiveTargetAR > 0 then
+            local penMult = 1.0
+            if effectiveTargetAR >= 50 then
+                penMult = 0.65 -- 35% bypass vs Heavy/Plate or high Unarmored/Shield
+            elseif effectiveTargetAR >= 25 then
+                penMult = 0.75 -- 25% bypass vs Medium armor/shield/Unarmored
+            else
+                penMult = 0.85 -- 15% bypass vs Light/partial armor/shield/Unarmored
+            end
+            if slotAR > 0 then
+                arMitigation = arMitigation * penMult
+            end
+            if shieldAR > 0 and slotAR < 50 then
+                local shieldPenMult = (shieldAR >= 50 and 0.65) or (shieldAR >= 25 and 0.75) or 0.85
+                local shieldPierceBonus = math.min(3.0, math.max(1.0, (shieldAR * SLOT_AR_DMG_REDUCTION) * (1.0 - shieldPenMult)))
+                attack.damage.health = attack.damage.health + shieldPierceBonus
+            end
+        end
+    end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
@@ -343,10 +438,10 @@ local function onHit(attack)
         end
     elseif zone == 'head' then
         applyHeadDebuff(HEAD_DEBUFF_DURATION)
-        notifyPlayer(attack, 'Headshot — Enemy Dazed (2s)!')
+        notifyPlayer(attack, 'Headshot - Enemy Dazed (2s)!')
     elseif zone == 'legs' then
         core.sendGlobalEvent('BodyWeakpoints_RequestBurden', { target = self.object })
-        notifyPlayer(attack, 'Leg Hit — Enemy Rooted (5s)!')
+        notifyPlayer(attack, 'Leg Hit - Enemy Rooted (5s)!')
     end
 end
 
