@@ -93,20 +93,23 @@ local function announceLoaded()
 end
 
 local function setBlindOverlay(active)
-    if active and not blindOverlay then
-        local alpha = getOpt(secDebuffs, 'headBlindAlpha', 0.45)
-        blindOverlay = ui.create({
-            layer = 'HUD',
-            type = ui.TYPE.Image,
-            props = {
-                relativeSize = util.vector2(1, 1),
-                color = util.color.rgba(0, 0, 0, alpha),
-                resource = ui.texture({ path = 'white' }),
-            },
-        })
-    elseif not active and blindOverlay then
-        blindOverlay:destroy()
+    if blindOverlay then
+        pcall(function() blindOverlay:destroy() end)
         blindOverlay = nil
+    end
+    if active then
+        local alpha = getOpt(secDebuffs, 'headBlindAlpha', 0.45)
+        if alpha and alpha > 0 then
+            blindOverlay = ui.create({
+                layer = 'HUD',
+                type = ui.TYPE.Image,
+                props = {
+                    relativeSize = util.vector2(1, 1),
+                    color = util.color.rgba(0, 0, 0, alpha),
+                    resource = ui.texture({ path = 'white' }),
+                },
+            })
+        end
     end
 end
 
@@ -773,21 +776,20 @@ return {
     interfaceName = 'BodyWeakpointsDebug',
     interface = debugInterface,
     engineHandlers = {
-        onLoad = function()
-            pm_rearExposureUntil = 0
-            pm_rearExposureAttackerId = nil
-        end,
         onInit = function()
+            clearHeadDebuff(false)
             announceLoaded()
         end,
 
         onUpdate = function(dt)
             onParryFrameUpdate()
             if headDebuffTimer > 0 then
-                headDebuffTimer = headDebuffTimer - dt
+                headDebuffTimer = headDebuffTimer - math.max(0, dt or 0)
                 if headDebuffTimer <= 0 then
                     clearHeadDebuff(true)
                 end
+            elseif blindOverlay ~= nil or appliedHeadIntDmg > 0 or appliedHeadAgiDmg > 0 then
+                clearHeadDebuff(false)
             end
         end,
 
@@ -796,14 +798,24 @@ return {
         end,
 
         onSave = function()
-            local remaining = headDebuffTimer
-            clearHeadDebuff(false)
-            return { headDebuffTimer = remaining }
+            return {
+                headDebuffTimer = headDebuffTimer,
+                appliedHeadIntDmg = appliedHeadIntDmg,
+                appliedHeadAgiDmg = appliedHeadAgiDmg,
+            }
         end,
 
         onLoad = function(data)
+            pm_rearExposureUntil = 0
+            pm_rearExposureAttackerId = nil
+            setBlindOverlay(false)
+            headDebuffTimer = 0
+            appliedHeadIntDmg = (data and data.appliedHeadIntDmg) or 0
+            appliedHeadAgiDmg = (data and data.appliedHeadAgiDmg) or 0
             if data and data.headDebuffTimer and data.headDebuffTimer > 0 then
                 applyHeadDebuff(data.headDebuffTimer, true)
+            else
+                clearHeadDebuff(false)
             end
             announceLoaded()
         end,

@@ -27,7 +27,8 @@ local MAX_WEAKPOINTS_PER_MIN = 4
 local WEAKPOINT_COOLDOWN = 4.0
 local HEAD_SWING_LOCKOUT = 2
 
--- Roll 2: Proc Chance = {
+-- Roll 2: Proc Chance
+local PROC_CHANCE = {
     head = 15,
     arm  = 20,
     legs = 25,
