@@ -8,6 +8,7 @@ local Combat = interfaces.Combat
 local Weapon = types.Weapon
 local nearby = require('openmw.nearby')
 local core = require('openmw.core')
+local util = require('openmw.util')
 
 local pm_lastNpcCleaveTime = -100
 local pm_npcDaggerTimes = {}
@@ -18,17 +19,17 @@ local PM_NPC_CLEAVE_RANGE_1H   = 125
 local PM_NPC_MAX_TOTAL_TARGETS = 2
 local PM_DAGGER_MIN_HOLD       = 0.40
 
+local DAGGER_KEYWORDS = { "dagger", "dirk", "stiletto", "knife", "shank", "tanto" }
+
 local function pm_isDaggerWeapon(weapon)
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return false end
     local rec = Weapon.record(weapon)
     if not rec or rec.type ~= Weapon.TYPE.ShortBladeOneHand then return false end
     local idLower = string.lower((rec.id or "") .. " " .. (rec.name or ""))
-    return string.find(idLower, "dagger", 1, true) ~= nil
-        or string.find(idLower, "dirk", 1, true) ~= nil
-        or string.find(idLower, "stiletto", 1, true) ~= nil
-        or string.find(idLower, "knife", 1, true) ~= nil
-        or string.find(idLower, "shank", 1, true) ~= nil
-        or string.find(idLower, "tanto", 1, true) ~= nil
+    for _, kw in ipairs(DAGGER_KEYWORDS) do
+        if string.find(idLower, kw, 1, true) ~= nil then return true end
+    end
+    return false
 end
 
 local function pm_hasAnyBodyArmor()
@@ -162,6 +163,13 @@ local function getAttackerPenPowerMult(attacker, wt)
     return strMult * skillMult
 end
 
+local function pm_getAttackerFatigueForm(attacker)
+    local okF, fat = pcall(function() return Actor.stats.dynamic.fatigue(attacker) end)
+    if not okF or not fat or not fat.base or fat.base <= 0 then return 1.0 end
+    local ratio = (fat.current or 0) / fat.base
+    if ratio >= 0.25 then return 1.0 end
+    return math.max(0.0, ratio / 0.25)
+end
 local function getPrimarySweetSpotProfile(weapon, attacker)
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
         return 1.0, 0, 0.0
@@ -173,11 +181,12 @@ local maxRange = (BASE_REACH * (rec.reach or 1.0)) + 30
 local dx = self.position.x - attacker.position.x
 local dy = self.position.y - attacker.position.y
 local dist = math.sqrt(dx * dx + dy * dy)
+local form = pm_getAttackerFatigueForm(attacker)
 local ratio = dist / math.max(1, maxRange)
 local wt = rec.type
 if wt == Weapon.TYPE.SpearTwoWide then
 if ratio >= 0.68 then
-return 1.25, 10, 0.0
+return 1.0 + (0.25 * form), math.floor(10 * form + 0.5), 0.0
 elseif ratio < 0.35 then
 return 0.80, 0, 0.0
 end
@@ -188,16 +197,16 @@ end
 elseif wt == Weapon.TYPE.BluntTwoClose then
 if ratio >= 0.60 and ratio <= 0.95 then
 local pen = math.min(0.85, 0.35 * getAttackerPenPowerMult(attacker, wt))
-return 1.25, 14, pen
+return 1.0 + (0.25 * form), math.floor(14 * form + 0.5), pen * form
 end
 elseif wt == Weapon.TYPE.AxeTwoHand then
 if ratio >= 0.60 and ratio <= 0.95 then
 local pen = math.min(0.85, 0.30 * getAttackerPenPowerMult(attacker, wt))
-return 1.20, 0, pen
+return 1.0 + (0.20 * form), 0, pen * form
 end
 elseif wt == Weapon.TYPE.LongBladeTwoHand then
 if ratio >= 0.45 and ratio <= 0.95 then
-return 1.15, 0, 0.0
+return 1.0 + (0.15 * form), 0, 0.0
 end
 end
 return 1.0, 0, 0.0
@@ -431,10 +440,3 @@ return {
         WeaponCleave_Parried = onParried,
     }
 }
-
-
-
-
-
-
-

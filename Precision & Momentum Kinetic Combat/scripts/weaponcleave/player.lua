@@ -1,3 +1,4 @@
+local consumeRiposteMult
 local I = require('openmw.interfaces')
 local function pm_getNativeFlickMult() if I.OpenMWNative and I.OpenMWNative.getMouseVelocity then local v=I.OpenMWNative.getMouseVelocity(); local spd=(v and v.peakSpeed) or 0; if spd > 900 then local mult = 1.0 + math.min(0.20, (spd - 900) / 13000.0); if I.OpenMWNative.setOverlayBanner then I.OpenMWNative.setOverlayBanner(string.format("KINETIC FLICK! %.0f px/s (+%.0f%% DMG)", spd, (mult-1)*100), 1400) end; return mult end end return 1.0 end
 local function pm_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end
@@ -22,24 +23,26 @@ local core = require('openmw.core')
 local input = require('openmw.input')
 local animation = require('openmw.animation')
 local storage = require('openmw.storage')
+local util = require('openmw.util')
+local okCam, camera = pcall(require, 'openmw.camera'); if not okCam then camera = nil end
 
 local Actor, Weapon = types.Actor, types.Weapon
 local settings = storage.playerSection('SettingsWeaponCleave')
 
 local PM_DAGGER_MIN_HOLD_PLAYER = 0.40
-local PM_1H_CLEAVE_RANGE = 125
+local PM_1H_CLEAVE_RANGE = 102
+
+local DAGGER_KEYWORDS = { "dagger", "dirk", "stiletto", "knife", "shank", "tanto" }
 
 local function pm_isDaggerWeaponPlayer(weapon)
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return false end
     local rec = Weapon.record(weapon)
     if not rec or rec.type ~= Weapon.TYPE.ShortBladeOneHand then return false end
     local idLower = string.lower((rec.id or "") .. " " .. (rec.name or ""))
-    return string.find(idLower, "dagger", 1, true) ~= nil
-        or string.find(idLower, "dirk", 1, true) ~= nil
-        or string.find(idLower, "stiletto", 1, true) ~= nil
-        or string.find(idLower, "knife", 1, true) ~= nil
-        or string.find(idLower, "shank", 1, true) ~= nil
-        or string.find(idLower, "tanto", 1, true) ~= nil
+    for _, kw in ipairs(DAGGER_KEYWORDS) do
+        if string.find(idLower, kw, 1, true) ~= nil then return true end
+    end
+    return false
 end
 
 local function pm_isOneHandCleaveWeapon(weapon)
@@ -200,7 +203,6 @@ local function isEarlyMetalWeapon(weapon)
     return false
 end
 
-
 local function getWeaponCooldownMult(weapon)
     local attrMult = getAttributeRecoveryMult()
     local heavyMult = getHeavyWeaponSwingMult(weapon)
@@ -359,18 +361,151 @@ local function isInSweptArc(targetYaw, prevYaw, currYaw, coneCos)
     return false
 end
 
+local function pm_getFatigueFormFactor()
+    if not getSetting('fatigueFormEnabled', true) then return 1.0 end
+    local okF, fat = pcall(function() return Actor.stats.dynamic.fatigue(self) end)
+    if not okF or not fat or not fat.base or fat.base <= 0 then return 1.0 end
+    local ratio = (fat.current or 0) / fat.base
+    if ratio >= 0.25 then return 1.0 end
+    return math.max(0.0, ratio / 0.25)
+end
+local pm_stingTimer = 0
+local pm_stingPitch = 0
+local pm_stingRoll  = 0
+
+local function pm_triggerHandSting(weapon, isWallHit)
+    local scale = math.max(0.0, getSetting('impactRecoilScale', 1.0))
+    if scale <= 0.0 then return end
+    local wf = getWeightFactor(weapon)
+    local heavyMult = getHeavyWeaponSwingMult(weapon)
+    local attrMult = getAttributeRecoveryMult()
+    local formFactor = pm_getFatigueFormFactor()
+    local exhaustedMult = 1.0 + ((1.0 - formFactor) * 0.35)
+    local shockMag = math.min(2.4, (0.55 + wf * 0.95) * heavyMult * attrMult * scale * exhaustedMult)
+
+    local fatiguePerHit, slowPerStack = getEffectiveSlowAndFatigue(weapon)
+    local fatCost = math.max(2, math.floor((fatiguePerHit * (isWallHit and 1.45 or 0.90) * shockMag) + 0.5))
+    local fatigue = Actor.stats.dynamic.fatigue(self)
+    fatigue.current = math.max(0, fatigue.current - fatCost)
+
+    local dragStacks = isWallHit and math.max(1, math.floor(1 + wf * scale + 0.3)) or 1
+    core.sendGlobalEvent('WeaponCleave_ApplySwingDrag', {
+        player = self,
+        extraHits = dragStacks,
+        slowPerStack = math.max(4, math.floor(slowPerStack * shockMag + 0.5)),
+    })
+
+    if isWallHit then
+        pcall(core.sound.playSound3d, 'Heavy Armor Hit', self, { volume = math.min(1.0, 0.70 + wf * 0.30), pitch = 1.22 - (wf * 0.18) })
+        pm_nativeRumble(math.min(1.0, 0.55 + wf * 0.45), math.min(1.0, 0.65 + wf * 0.35), 165)
+        pm_stingTimer = 0.24; pm_stingDuration = 0.24
+        pm_stingPitch = -0.055 * shockMag
+        pm_stingRoll  = ((math.random() < 0.5) and -1 or 1) * 0.045 * shockMag
+        if I.OpenMWNative and I.OpenMWNative.setOverlayBanner then
+            I.OpenMWNative.setOverlayBanner("IMPACT SHOCK! Blade jarred on stone", 950)
+        end
+    else
+        pm_nativeRumble(0.25 * shockMag, 0.35 * shockMag, 90)
+        pm_stingTimer = 0.16; pm_stingDuration = 0.16
+        pm_stingPitch = 0.032 * shockMag
+        pm_stingRoll  = 0.0
+    end
+end
+
+local function pm_updateHandSting(dt)
+    if pm_stingTimer <= 0 then return end
+    pm_stingTimer = math.max(0, pm_stingTimer - dt)
+    if camera and camera.setExtraPitch and camera.setExtraRoll then
+        local linear = pm_stingTimer / math.max(0.01, pm_stingDuration)
+        local ease = linear * linear
+        pcall(camera.setExtraPitch, pm_stingPitch * ease)
+        pcall(camera.setExtraRoll, pm_stingRoll * ease)
+    end
+end
+
+local function pm_isSolidObstacle(hitObj)
+    if not hitObj then return true end
+    if types.Static and types.Static.objectIsInstance(hitObj) then return true end
+    if types.Door and types.Door.objectIsInstance(hitObj) then return true end
+    if types.Container and types.Container.objectIsInstance(hitObj) then return true end
+    return false
+end
+
+local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
+    if not types.NPC.objectIsInstance(actor) and not types.Creature.objectIsInstance(actor) then
+        return nil
+    end
+    local dx = actor.position.x - myPos.x
+    local dy = actor.position.y - myPos.y
+    local centerDist = math.sqrt(dx * dx + dy * dy)
+    if centerDist <= 0 then return nil end
+
+    local s = math.max(0.1, actor.scale or 1.0)
+    local okB, bbox = pcall(function() return actor:getBoundingBox() end)
+    local hx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
+    local hy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
+    local hz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
+
+    local bodyRadius = math.min(54.0, math.max(hx, hy) * 0.65)
+    local surfaceDist = math.max(1.0, centerDist - bodyRadius)
+    if surfaceDist > maxRange then return nil end
+
+    local fullHeight = hz * 2.0
+    local minZ = actor.position.z - 22.0
+    local maxZ = actor.position.z + math.max(42.0, fullHeight) + 24.0
+    local bladeZ = (myPos.z + 96.0) - (math.sin(aimPitch or 0.0) * centerDist)
+
+    if bladeZ < minZ or bladeZ > maxZ then
+        return nil
+    end
+    return surfaceDist, dx, dy
+end
+local function pm_checkWallStrike(swing)
+    if not getSetting('wallClankRecoil', true) then return false end
+    if not swing or swing.wallChecked then return false end
+    swing.wallChecked = true
+    local yaw = self.rotation:getYaw()
+    local pitch = self.rotation:getPitch()
+    local cp = math.cos(pitch)
+    local dir = util.vector3(math.sin(yaw) * cp, math.cos(yaw) * cp, -math.sin(pitch))
+    local eye = self.position + util.vector3(0, 0, 108)
+    local reach = math.min(165, (swing.maxRange or BASE_REACH) * 0.82)
+    local okRay, ray = pcall(nearby.castRay, eye, eye + (dir * reach), { ignore = self })
+    if okRay and ray and ray.hit and pm_isSolidObstacle(ray.hitObject) then
+        return true
+    end
+    return false
+end
 local function finishSwing()
     if not activeSwing then return end
-    local fatiguePerHit, slowPerStack = getEffectiveSlowAndFatigue(activeSwing.weapon)
-    if activeSwing.extraHits > 0 or activeSwing.blocked then
-        local totalDrag = activeSwing.extraHits + (activeSwing.blocked and 1 or 0)
-        local fatigue = Actor.stats.dynamic.fatigue(self)
-        fatigue.current = math.max(0, fatigue.current - (totalDrag * fatiguePerHit))
-        core.sendGlobalEvent('WeaponCleave_ApplySwingDrag', {
-            player = self,
-            extraHits = totalDrag,
-            slowPerStack = slowPerStack,
-        })
+    if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
+        activeSwing.wallHit = true
+        activeSwing.blocked = true
+        finishSwing()
+        return
+    end
+    local w = activeSwing.weapon
+    if activeSwing.wallHit then
+        pm_triggerHandSting(w, true)
+    elseif not activeSwing.hasFirstTarget and not activeSwing.blocked then
+        if getSetting('heavyWhiffPenalty', true) and isTwoHandedMeleeWeapon(w) and (activeSwing.charge or 0.5) >= 0.55 then
+            pm_triggerHandSting(w, false)
+            local wf = getWeightFactor(w)
+            local penalty = (0.16 + wf * 0.20) * getHeavyWeaponSwingMult(w) * getAttributeRecoveryMult()
+            lastSwingStartTime = lastSwingStartTime + penalty
+        end
+    else
+        local fatiguePerHit, slowPerStack = getEffectiveSlowAndFatigue(w)
+        if activeSwing.extraHits > 0 or activeSwing.blocked then
+            local totalDrag = activeSwing.extraHits + (activeSwing.blocked and 1 or 0)
+            local fatigue = Actor.stats.dynamic.fatigue(self)
+            fatigue.current = math.max(0, fatigue.current - (totalDrag * fatiguePerHit))
+            core.sendGlobalEvent('WeaponCleave_ApplySwingDrag', {
+                player = self,
+                extraHits = totalDrag,
+                slowPerStack = slowPerStack,
+            })
+        end
     end
     activeSwing = nil
 end
@@ -395,6 +530,7 @@ local function onCleaveTrigger(data)
     if dmg <= 0 then return end
 
     pendingRelease = nil
+    pm_updateHandSting(dt)
     local now = core.getSimulationTime()
     local window = getSetting('swingWindow', 0.40)
 
@@ -407,15 +543,18 @@ local function onCleaveTrigger(data)
     end
 
     if pm_isOneHandCleaveWeapon(weapon) then
-        local cooldown1H = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon)
+        local cooldown1H = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * 1.35
         if (now - lastSwingStartTime) < cooldown1H then
             return
         end
         lastSwingStartTime = now
         local maxRange1H = getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE)
-        local carryFrac  = getSetting('oneHandCleaveCarryPct', 55) / 100.0
+        local offhandItem = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedLeft)
+        local shieldPenalty = (offhandItem and offhandItem:isValid() and types.Armor.objectIsInstance(offhandItem)) and 0.75 or 1.0
+        local carryFrac  = (getSetting('oneHandCleaveCarryPct', 38) / 100.0) * shieldPenalty
         local cleaveDmg  = math.max(MIN_DAMAGE, math.floor(dmg * carryFrac + 0.5))
         local yaw1H      = self.rotation:getYaw()
+        local pitch1H    = self.rotation:getPitch()
         local fwdX       = math.sin(yaw1H)
         local fwdY       = math.cos(yaw1H)
         local bestTarget = nil
@@ -426,14 +565,12 @@ local function onCleaveTrigger(data)
                 local isAlive = true
                 local okDead, deadVal = pcall(function() return Actor.isDead(actor) end)
                 if okDead and deadVal then isAlive = false end
-                if isAlive and (types.NPC.objectIsInstance(actor) or types.Creature.objectIsInstance(actor)) then
-                    local dx = actor.position.x - self.position.x
-                    local dy = actor.position.y - self.position.y
-                    local dz = math.abs((actor.position.z or 0) - (self.position.z or 0))
-                    local dist = math.sqrt(dx * dx + dy * dy)
-                    if dist > 0 and dist <= maxRange1H and dz <= 95 and dist < bestDist then
-                        local dot = (dx * fwdX + dy * fwdY) / dist
-                        if dot >= 0.35 then
+                if isAlive then
+                    local dist, dx, dy = pm_evalActor3DHitbox(actor, self.position, maxRange1H, pitch1H)
+                    if dist and dist < bestDist then
+                        local cDist = math.sqrt(dx * dx + dy * dy)
+                        local dot = (cDist > 0) and ((dx * fwdX + dy * fwdY) / cDist) or 0
+                        if dot >= 0.68 then
                             bestDist = dist
                             bestTarget = actor
                         end
@@ -515,6 +652,7 @@ local function onUpdate(dt)
         return
     end
 
+    pm_updateHandSting(dt)
     local now = core.getSimulationTime()
     local inWeaponStance = (Actor.getStance(self) == Actor.STANCE.Weapon)
 
@@ -576,12 +714,19 @@ local function onUpdate(dt)
                 blocked = false,
                 hitIds = { [self.id] = true },
                 isWhiffStart = true,
+                charge = pendingRelease.charge,
             }
             pendingRelease = nil
         end
     end
 
     if not activeSwing then return end
+    if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
+        activeSwing.wallHit = true
+        activeSwing.blocked = true
+        finishSwing()
+        return
+    end
 
     local maxExtraHits = pm_isOneHandCleaveWeapon(activeSwing.weapon) and 1 or getSetting('maxExtraHits', 4)
     if (activeSwing.weapon and not activeSwing.weapon:isValid())
@@ -594,6 +739,7 @@ local function onUpdate(dt)
 
     local coneCos = getSetting('bladeArcCos', 0.88)
     local currYaw = self.rotation:getYaw()
+    local currPitch = self.rotation:getPitch()
     local prevYaw = activeSwing.prevYaw or currYaw
     local myPos = self.position
     local hits = {}
@@ -603,12 +749,8 @@ local function onUpdate(dt)
            and actor:isValid()
            and not Actor.isDead(actor) then
 
-            local dx = actor.position.x - myPos.x
-            local dy = actor.position.y - myPos.y
-            local dz = math.abs(actor.position.z - myPos.z)
-            local dist = math.sqrt(dx * dx + dy * dy)
-
-            if dist > 0 and dist <= activeSwing.maxRange and dz <= 95 then
+            local dist, dx, dy = pm_evalActor3DHitbox(actor, myPos, activeSwing.maxRange, currPitch)
+            if dist then
                 local targetYaw = math.atan2(dx, dy)
                 if isInSweptArc(targetYaw, prevYaw, currYaw, coneCos) then
                     table.insert(hits, {
@@ -654,6 +796,17 @@ local function onUpdate(dt)
             activeSwing.maxRange,
             isFirstTargetOfSwing
         )
+        local formFactor = pm_getFatigueFormFactor()
+        if sweetMult > 1.0 then
+            sweetMult = 1.0 + ((sweetMult - 1.0) * formFactor)
+        end
+        fatigueBonus = math.floor(fatigueBonus * formFactor + 0.5)
+        armorPen = armorPen * formFactor
+        if (sweetMult > 1.05 or armorPen >= 0.20) and pm_stingTimer <= 0 and camera and camera.setExtraPitch then
+            pm_stingTimer = 0.11; pm_stingDuration = 0.11
+            pm_stingPitch = -0.018 * math.max(0.0, getSetting('impactRecoilScale', 1.0))
+            pm_stingRoll  = 0.0
+        end
         local dmg = math.floor(activeSwing.currentDamage * sweetMult)
         if dmg < MIN_DAMAGE then
             finishSwing()
@@ -679,7 +832,8 @@ end
 
 local riposteExpiresAt = 0
 
-local function consumeRiposteMult()
+consumeRiposteMult = function()
+    pm_updateHandSting(dt)
     local now = core.getSimulationTime()
     if riposteExpiresAt > now then
         riposteExpiresAt = 0
@@ -719,8 +873,3 @@ return {
         end,
     }
 }
-
-
-
-
-

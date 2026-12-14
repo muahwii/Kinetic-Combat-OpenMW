@@ -1,8 +1,8 @@
-# Precision & Momentum: Kinetic Combat & Hitbox Overhaul (v1.3.1)
+# Precision & Momentum: Kinetic Combat & Hitbox Overhaul (v1.5.1)
 
 A pure OpenMW-Lua combat overhaul for **OpenMW 0.50 / 0.51+** (no ESP required) bringing deterministic 3D aimed hitboxes, multi-target 1H/2H cleaves, mid-swing momentum dragging, directional shield blocking, and symmetrical weapon-class armor/fatigue physics to both the player and NPCs.
 
-## What's New in v1.3.1
+## What's New in v1.5.1
 
 ### Fixed & Improved
 - **Spear Thrust & Follow-Up Registration (SpearTwoWide):** Removed premature swing aborts on single-target drag weapons so extended spear thrusts deliver their first hit cleanly, cleared lingering multi-target cleave windows on primary hits so follow-up pokes never lock out, and prioritized thrust damage in whiff-thrust calculations.
@@ -17,6 +17,6 @@ A pure OpenMW-Lua combat overhaul for **OpenMW 0.50 / 0.51+** (no ESP required) 
 - **Sub-Frame Swept 1H + 2H Blade Arc Interpolation:** Swept yaw interpolation (isInSweptArc) prevents fast camera flicks from tunneling past thin targets.
 
 ## Quick Install
-1. Download PrecisionAndMomentum-KineticCombat-Hitbox-0.50-0.51-v1.3.1.zip from Releases (or Nexus Mods).
+1. Download PrecisionAndMomentum-KineticCombat-Hitbox-0.50-0.51-v1.5.1.zip from Releases (or Nexus Mods).
 2. Extract and enable via **Mod Organizer 2** or add data=... and content=PrecisionAndMomentum.omwscripts near the bottom of openmw.cfg.
 3. Customize any setting in-game under **Options -> Scripts -> Precision & Momentum**.

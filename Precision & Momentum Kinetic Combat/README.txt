@@ -1,111 +1,78 @@
 ================================================================================
   PRECISION AND MOMENTUM: KINETIC COMBAT
   OpenMW Lua Combat Overhaul (0.49 / 0.50 / 0.51+)
-  Version 1.3.2
+  Version 1.5.1
 ================================================================================
 
 OVERVIEW
 --------
 Precision and Momentum: Kinetic Combat overhauls Morrowind's melee and ranged
-contact model in OpenMW Lua by coupling spatial hit-zone resolution with
-momentum-based cleave physics, directional shield geometry, and asymmetrical
-weapon-class armor interactions.
-
-Rather than relying on flat RNG rolls for hit locations or blanket stat bloat,
-the framework evaluates 3D contact coordinates, bounding-box proportions,
-actor yaw/pitch vectors, and weapon wind-up durations at the moment of impact.
+contact model in OpenMW Lua by coupling deterministic 3D surface hit-zone
+resolution with momentum-based cleave physics, terrain impact feedback,
+directional footwork exposure, and asymmetrical weapon-class armor rules.
 
 CORE ARCHITECTURE
 -----------------
 Both subsystems operate under a unified OpenMW script registration and share
 a single configuration page under Options -> Scripts -> Precision & Momentum:
 
-  1. Spatial Hit-Zone & Slot Mitigation Engine (BodyWeakpoints)
-     * Evaluates 3D impact coordinates (`hitPos`) against live actor bounding
-       boxes (`getBoundingBox().halfSize`), dynamically scaling zone ratios
-       between bipedal humanoids and low-profile/quadruped creatures.
-     * Falls back to attacker eye-height and look-pitch ray projection when
-       contact coordinates are omitted, eliminating arbitrary melee zone RNG.
-     * Resolves armor rating per struck equipment slot (`Helmet`, `Cuirass`,
-       `Pauldrons/Gauntlets`, `Greaves/Boots`) and handles localized status
-       procs (concussion, disarm, leg burden) with rate-limiting buffers.
+  1. Exact 3D Ray-to-Mesh & Slot Mitigation Engine (BodyWeakpoints)
+     * Resolves exact 3D impact points via `attack.hitPos`, live `nearby.castRay`
+       mesh intersection, and 3D Ray-AABB bounding-box entry projection across
+       all humanoid, beast, crawler, construct, and airborne creature meshes.
+     * Evaluates armor rating per struck equipment slot (`Helmet`, `Cuirass`,
+       individual `Left` vs. `Right Pauldron/Gauntlet`, `Greaves/Boots`) and
+       handles localized status procs (concussion, disarm, leg burden) with
+       rate-limiting buffers.
+     * Directional Footwork & Rear Backstab (`2x` Damage): Backpedaling while
+       struck (+10 fatigue shock) and flank/rear hits (+14 fatigue shock)
+       disrupt footing symmetrically for players and NPCs. Thief/Assassin/Rogue
+       NPCs with 1-handed weapons and weapon-wielding creatures (Dremora,
+       Skeletons, Golden Saints, Rieklings, Goblins, etc.) wielding 1-handed
+       bladed weapons (Short Blade, Long Blade, 1H Axe) deal 2.0x backstab
+       damage ("Backstabbed!") during a 1.0s rear exposure window.
 
-  2. Momentum Cleave & Directional Shield Physics (WeaponCleave)
-     * Two-Handed Drag Cleave: Tracks angular camera sweep (`yaw` delta) across
-       an active swing window, carrying momentum into secondary targets with
-       weight-scaled damage decay, fatigue cost, and follow-through drag.
-     * One-Handed Frontal Cleave: Non-dagger 1H weapons project an immediate
-       frontal-arc splash on impact (default 125-unit reach, 2-target cap,
-       55% carry-over) without requiring post-swing camera drag.
-     * Directional Left-Side Shield Hitbox: Projects contact offsets onto the
-       defender's `CarriedLeft` lateral vector and torso/arm height envelope.
-       Strikes aimed at the weapon arm, head, or legs bypass the shield, while
-       direct shield hits respect a 2.5s block cooldown and 2H shield-crush
-       thresholds.
+  2. Momentum Cleave, Terrain Recoil & 3D Hitbox Physics (WeaponCleave)
+     * Two-Handed Drag Cleave: Tracks angular camera sweep (`yaw` delta) and
+       3D bounding-box + aim-pitch intersection across an active swing window,
+       carrying momentum into secondary targets with weight-scaled damage
+       decay, fatigue cost, and follow-through drag.
+     * One-Handed Close-Quarters Cleave: Non-dagger 1H weapons project a tight
+       frontal grazing clip (102-unit reach, ~94-deg cone, 38% carry-over or
+       ~28% when holding a shield) so two-handed weapons clearly lead in reach,
+       arc width, sweet-spot power, and crowd cleaves.
+     * Wall & Stone Impact Hand-Sting + Heavy Whiff Recovery: Striking solid
+       walls, doors, or floors mid-swing stops the cleave arc with a metallic/
+       stone impact ring, quadratic ease-out camera shock, and weight-vs-STR
+       fatigue drain (symmetrical for NPCs), while lightweight tabletop clutter
+       is ignored. Charged 2H whiffs carry follow-through recovery scaled by
+       weapon weight, Strength, and Agility.
+     * Low-Fatigue Form Breakdown (<25% Stamina): Below 25% stamina, sweet-spot
+       precision bonuses taper off and hand-sting recoil increases for both
+       players and NPCs until recovering breath.
 
 WEAPON-CLASS ARMOR & FATIGUE PROFILES (Symmetrical: Player & NPCs)
 --------------------------------------------------------------------
   * Melee Piercing (Spears & Charged Daggers)
-    - 55% per-swing probability (configurable) to bypass slot armor mitigation
-      completely.
-    - Daggers never cleave and enforce a >= 0.40s minimum wind-up hold before
-      triggering armor-ignore penetration; rapid tap-spamming does not proc.
-  * Ranged Projectiles (Bows, Crossbows, Thrown)
-    - Consistent 35% armor penetration on impact, separated from melee
-      armor-ignore rolls.
+    - High armor-ignore penetration; daggers never cleave and require a >= 0.40s
+      minimum wind-up hold before triggering armor bypass.
   * Blunt Weapons (1H Maces/Clubs, Staves, 2H Warhammers)
-    - Deals blunt trauma penetration directly through armor (22% on 1H Blunt,
-      18% on Staves, 35% STR/Blunt-scaled on 2H Warhammers) alongside direct
-      fatigue shock (+4 to +16) and 15% armor/shield condition degradation on
-      1H Maces & Clubs.
+    - Deals blunt trauma penetration directly through armor alongside fatigue
+      shock and armor/shield condition degradation on 1H Maces & Clubs.
   * Axes (1H War Axes & 2H Battle Axes)
-    - Degrades equipped armor and shield condition on hit (15% per strike on
-      1H Axes, 25% on 2H Battle Axes) paired with STR/Axe-scaled penetration.
-  * NPC Symmetry & Survival Clamping
-    - Hostile NPCs utilize the same weapon profiles and secondary cleave
-      (2.0s cooldown, 50% decay), while all incoming NPC hits are clamped to a
-      45% Max HP ceiling (configurable) to prevent single-hit deaths.
-
-v1.1.0 CHANGELOG
-----------------
-  * Unified the settings interface into a single `Precision & Momentum` page
-    under Options -> Scripts and bridged player settings to NPC/Creature
-    contexts via shared global storage.
-  * Replaced random melee contact weights with deterministic 3D bounding-box
-    and aim-pitch projection across all humanoid and creature meshes.
-  * Added directional `CarriedLeft` shield contact filtering, per-defender
-    block cooldowns, and 2H/Spear shield-crush chip-through damage.
-  * Implemented distinct armor-physics identities for Piercing (55% armor
-    ignore + 0.40s dagger charge gate), Ranged (35% pen), Blunt (armor-crush
-    penetration + fatigue shock), Axes (armor/shield durability chip), and
-    1H frontal-arc cleave.
-  * Moved the headshot concussion overlay onto OpenMW's `Scene` UI layer
-    beneath `HUD` so health/magicka/fatigue bars and third-party HUD widgets
-    remain unobstructed.
-  * Added automatic runtime detection for N'Garde, yielding parry/block/riposte
-    authority to N'Garde while preserving cleave and hit-zone physics.
-  * Resolved Lua scope/syntax issues, cleaned UTF-8 HUD notifications, and
-    stripped development backup files from the release archive.
+    - Degrades equipped armor and shield condition on hit paired with
+      STR/Axe-scaled armor penetration.
 
 COMPATIBILITY & LOAD ORDER
 --------------------------
-  * N'Garde:
-    - Built-in runtime bridge. Place Precision and Momentum BELOW N'Garde in
-      your load order so N'Garde resolves active parries first and Precision
-      and Momentum processes cleave, hit zones, and survival caps on unparried
-      hits.
-  * HUD & UI Bar Mods:
-    - Full compatibility out of the box via `Scene`-layer concussion rendering.
-  * Transporter Lights - OpenMW (Optional Patch):
-    - A standalone compatibility patch (`TransporterLights-OpenMW-StaleObjectFix-Patch.zip`)
-      is available in Optional Files to guard `pickFallbackLight` and
-      `selectLight` against invalidated/unloaded transporter references. Place
-      below Transporter Lights.
-
-CREDITS
--------
-  * SlimEnemyBars by fasmods - for enemy health bar integration and UI layer
-    compatibility.
+  * N'Garde - Active Block and Parry:
+    - Built-in runtime detection yields active parry/riposte authority to
+      N'Garde while keeping weapon cleave, terrain recoil, footwork exposure,
+      and 3D hit-zone physics active. Place Precision and Momentum BELOW
+      N'Garde in your load order.
+  * HUD, Camera & Animation Mods:
+    - Full compatibility out of the box via additive camera offsets and
+      `Scene`-layer concussion rendering.
 
 INSTALLATION
 ------------

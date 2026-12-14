@@ -117,7 +117,27 @@ I.Settings.registerGroup({
             description = 'Halts your swing arc and applies recoil drag when an enemy shield blocks the attack.',
             default = true,
         },
+        {
+            key = 'wallClankRecoil',
+            renderer = 'checkbox',
+            name = 'Wall & Stone Impact Hand-Sting',
+            description = 'Hitting solid dungeon walls or floors with a swing halts the cleave arc, rings your hands with a brief camera shock, and drains fatigue based on weapon weight vs Strength.',
+            default = true,
+        },
+        {
+            key = 'heavyWhiffPenalty',
+            renderer = 'checkbox',
+            name = 'Heavy Over-Swing Whiff Recovery',
+            description = 'Missing completely with a charged two-handed swing carries your momentum forward into a brief recovery and fatigue penalty scaled by weapon weight, Strength, and Agility.',
+            default = true,
+        },
+        {
+            key = 'impactRecoilScale',
+            renderer = 'number',
+            name = 'Impact Shock & Hand-Sting Scale',
+            description = 'Multiplier for wall-clank hand-sting shock, camera jolt, and heavy whiff recovery (default 1.0).',
+            default = 1.0,
+            argument = { min = 0.0, max = 2.5 },
+        },
     },
 })
-
-

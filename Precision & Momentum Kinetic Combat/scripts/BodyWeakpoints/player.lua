@@ -1,3 +1,4 @@
+local input = require('openmw.input')
 local self = require('openmw.self')
 local types = require('openmw.types')
 local util = require('openmw.util')
@@ -9,7 +10,6 @@ local storage = require('openmw.storage')
 local I = require('openmw.interfaces')
 local function bw_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end
 
-
 local secGeneral = storage.playerSection('SettingsBodyWeakpointsGeneral')
 local secProcs   = storage.playerSection('SettingsBodyWeakpointsProcs')
 local secDebuffs = storage.playerSection('SettingsBodyWeakpointsDebuffs')
@@ -20,19 +20,18 @@ local function getOpt(section, key, fallback)
     return v
 end
 
+local function bw_showMessage(msg)
+    if getOpt(secGeneral, 'showMessages', true) then
+        bw_showMessage(msg)
+    end
+end
+
 -- Ranged Hitbox Thresholds (3D hitPos)
 local HEAD_THRESHOLD = 0.84
 local LEGS_THRESHOLD = 0.36
 local ARM_MIN_RATIO = 0.38
 local ARM_MAX_RATIO = 0.80
 local ARM_LATERAL_MIN = 13.0
-
--- Roll 1: Contact Point Distribution by Swing Type
-local SWING_WEIGHTS = {
-    chop   = { torso = 60, head = 15, arm = 20, legs = 5 },
-    slash  = { torso = 55, head = 5,  arm = 30, legs = 10 },
-    thrust = { torso = 55, head = 5,  arm = 10, legs = 30 },
-}
 
 -- Fixed Secondary Constants
 local SLOT_AR_BLOCK_MULT = 0.65
@@ -43,15 +42,17 @@ local ARM_FATIGUE_BONUS = 12
 local LEGS_FATIGUE_BONUS = 15
 
 local ZONE_SLOTS = {
-    head  = { types.Actor.EQUIPMENT_SLOT.Helmet },
-    torso = { types.Actor.EQUIPMENT_SLOT.Cuirass },
-    arm   = {
+    head     = { types.Actor.EQUIPMENT_SLOT.Helmet },
+    torso    = { types.Actor.EQUIPMENT_SLOT.Cuirass },
+    leftarm  = { types.Actor.EQUIPMENT_SLOT.LeftPauldron, types.Actor.EQUIPMENT_SLOT.LeftGauntlet },
+    rightarm = { types.Actor.EQUIPMENT_SLOT.RightPauldron, types.Actor.EQUIPMENT_SLOT.RightGauntlet },
+    arm      = {
         types.Actor.EQUIPMENT_SLOT.LeftPauldron,
         types.Actor.EQUIPMENT_SLOT.RightPauldron,
         types.Actor.EQUIPMENT_SLOT.LeftGauntlet,
         types.Actor.EQUIPMENT_SLOT.RightGauntlet,
     },
-    legs  = {
+    legs     = {
         types.Actor.EQUIPMENT_SLOT.Greaves,
         types.Actor.EQUIPMENT_SLOT.Boots,
     },
@@ -87,7 +88,7 @@ local weakpointTimestamps = {}
 local lastWeakpointRealTime = -999
 
 local function announceLoaded()
-    ui.showMessage('BodyWeakpoints loaded.')
+    bw_showMessage('BodyWeakpoints loaded.')
     print('[BodyWeakpoints] Mod loaded successfully.')
 end
 
@@ -200,17 +201,6 @@ local function recordWeakpointProc()
     table.insert(weakpointTimestamps, now)
 end
 
-local function rollWeightedZone(weights)
-    local roll = math.random(1, 100)
-    local acc = weights.torso
-    if roll <= acc then return 'torso' end
-    acc = acc + weights.head
-    if roll <= acc then return 'head' end
-    acc = acc + weights.arm
-    if roll <= acc then return 'arm' end
-    return 'legs'
-end
-
 local function rollProcSuccess(zone)
     local chance = 0
     if zone == 'head' then
@@ -254,7 +244,7 @@ local function applyHeadDebuff(duration, silent)
     if not silent then
         bw_nativeRumble(0.95, 1.0, 260); core.sendGlobalEvent('BodyWeakpoints_RequestHeadWeakness', { player = self.object })
         ambient.playSound(HEAD_BLIND_SOUND)
-        ui.showMessage(string.format('Headshot - Concussed! (Blind, -%d Int & Weakness to Normal Weapons for %.1fs)',
+        bw_showMessage(string.format('Headshot - Concussed! (Blind, -%d Int & Weakness to Normal Weapons for %.1fs)',
             intPenalty, dur))
     end
 end
@@ -273,7 +263,7 @@ local function clearHeadDebuff(notify)
     headDebuffTimer = 0
     setBlindOverlay(false)
     if notify then
-        ui.showMessage(L('vision_clears'))
+        bw_showMessage(L('vision_clears'))
     end
 end
 
@@ -302,6 +292,30 @@ local function pm_getCompactBounds(actor)
     return 18.0 * s, 18.0 * s, 124.0 * s
 end
 
+local function pm_intersectRayAABBP(origin, dir, bMin, bMax)
+    local tMin, tMax = 0.0, 1e9
+    local axes = {
+        { origin.x, dir.x, bMin.x, bMax.x },
+        { origin.y, dir.y, bMin.y, bMax.y },
+        { origin.z, dir.z, bMin.z, bMax.z },
+    }
+    for _, ax in ipairs(axes) do
+        local o, d, mn, mx = ax[1], ax[2], ax[3], ax[4]
+        if math.abs(d) < 1e-6 then
+            if o < mn or o > mx then return nil end
+        else
+            local invD = 1.0 / d
+            local t1 = (mn - o) * invD
+            local t2 = (mx - o) * invD
+            if t1 > t2 then t1, t2 = t2, t1 end
+            if t1 > tMin then tMin = t1 end
+            if t2 < tMax then tMax = t2 end
+            if tMin > tMax then return nil end
+        end
+    end
+    return origin + (dir * tMin)
+end
+
 local function resolveBodyZone(attack)
     local hx, hy, height = pm_getCompactBounds(self)
     local halfWidth = math.max(hx, hy)
@@ -316,51 +330,68 @@ local function resolveBodyZone(attack)
     else
         local atk = attack and attack.attacker or nil
         if atk and atk:isValid() then
+            local _, _, atkHeight = pm_getCompactBounds(atk)
+            local eyePos = atk.position + util.vector3(0, 0, atkHeight * 0.88)
+            local atkYaw = atk.rotation:getYaw()
+            local pitch = atk.rotation:getPitch()
+            local cp = math.cos(pitch)
+            local aimDir = util.vector3(math.sin(atkYaw) * cp, math.cos(atkYaw) * cp, -math.sin(pitch))
+
             local dx = self.position.x - atk.position.x
             local dy = self.position.y - atk.position.y
-            local horizDist = math.sqrt(dx * dx + dy * dy)
-            local _, _, atkHeight = pm_getCompactBounds(atk)
-            local atkEyeZ = atk.position.z + (atkHeight * 0.88)
-            local pitch = atk.rotation:getPitch()
-            local impactZ = atkEyeZ - (math.tan(pitch) * horizDist)
-            local atkYaw = atk.rotation:getYaw()
-            local atkFwdX = math.sin(atkYaw)
-            local atkFwdY = math.cos(atkYaw)
-            local projX = atk.position.x + (atkFwdX * horizDist) - self.position.x
-            local projY = atk.position.y + (atkFwdY * horizDist) - self.position.y
-            hitOffset = util.vector3(projX, projY, impactZ - self.position.z)
+            local centerDist = math.sqrt(dx * dx + dy * dy)
+            local rayLen = centerDist + halfWidth + 48.0
+
+            local okRay, ray = pcall(nearby.castRay, eyePos, eyePos + (aimDir * rayLen), { ignore = atk })
+            if okRay and ray and ray.hit and ray.hitObject and ray.hitObject.id == self.id and ray.hitPos then
+                hitOffset = ray.hitPos - self.position
+            else
+                local bMin = util.vector3(self.position.x - hx, self.position.y - hy, self.position.z)
+                local bMax = util.vector3(self.position.x + hx, self.position.y + hy, self.position.z + height)
+                local boxHit = pm_intersectRayAABBP(eyePos, aimDir, bMin, bMax)
+                if boxHit then
+                    hitOffset = boxHit - self.position
+                else
+                    local surfDist = math.max(1.0, centerDist - (halfWidth * 0.65))
+                    local impactZ = eyePos.z - (math.tan(pitch) * surfDist)
+                    local projX = atk.position.x + (math.sin(atkYaw) * surfDist) - self.position.x
+                    local projY = atk.position.y + (math.cos(atkYaw) * surfDist) - self.position.y
+                    hitOffset = util.vector3(projX, projY, impactZ - self.position.z)
+                end
+            end
         end
     end
 
     if hitOffset then
         local zRatio = math.max(0.0, math.min(1.0, hitOffset.z / math.max(1.0, height)))
-        local lateralDist = math.abs(rightVec:dot(hitOffset))
+        local signedLateral = rightVec:dot(hitOffset)
+        local lateralDist = math.abs(signedLateral)
         local forwardDist = fwdVec:dot(hitOffset)
+        local armSide = (signedLateral < 0) and 'leftarm' or 'rightarm'
 
         if isQuadruped then
             if zRatio < 0.30 then
-                return 'legs'
+                return 'legs', 'legs'
             elseif forwardDist >= (halfWidth * 0.65) and zRatio >= 0.35 then
-                return 'head'
+                return 'head', 'head'
             elseif lateralDist >= (halfWidth * 0.52) then
-                return 'arm'
+                return 'arm', armSide
             end
-            return 'torso'
+            return 'torso', 'torso'
         else
-            if zRatio >= 0.85 then
-                return 'head'
-            elseif zRatio < 0.34 then
-                return 'legs'
-            elseif zRatio >= 0.36 and zRatio <= 0.83 and lateralDist >= (halfWidth * 0.45) then
-                return 'arm'
+            if zRatio >= 0.84 then
+                return 'head', 'head'
+            elseif zRatio < 0.35 then
+                return 'legs', 'legs'
+            elseif zRatio >= 0.36 and zRatio <= 0.83 and lateralDist >= (halfWidth * 0.44) then
+                return 'arm', armSide
             end
-            return 'torso'
+            return 'torso', 'torso'
         end
     end
 
-    return 'torso'
+    return 'torso', 'torso'
 end
-
 
 -- === SYMMETRICAL NPC KINETIC COMBAT RULES, 0.4s DAGGER CHARGE GATE & 45% MAX HP CAP (v1.1.0) ===
 local PM_DAGGER_MIN_HOLD_SECONDS = 0.40
@@ -502,10 +533,113 @@ local function pm_tryTimedParry(attack)
         local p = self.position
         I.OpenMWNative.spawnPhysicsBody("pam_parry", p.x, p.y, p.z + 105, math.sin(yaw) * 540, math.cos(yaw) * 540, 190, -820, p.z)
     end
-    ui.showMessage(L('parry_riposte'))
+    bw_showMessage(L('parry_riposte'))
     return true
 end
 
+local pm_rearExposureUntil = 0
+local pm_rearExposureAttackerId = nil
+
+local ROGUE_ARCHETYPES = { "assassin", "thief", "rogue", "nightblade", "agent", "acrobat", "morag", "brotherhood", "smuggler" }
+
+local function pm_isRogueOrAssassinNpc(npc)
+    if not npc or not npc:isValid() or not types.NPC.objectIsInstance(npc) then return false end
+    local okR, rec = pcall(types.NPC.record, npc)
+    if not okR or not rec then return false end
+    local hay = string.lower((rec.class or "") .. " " .. (rec.name or "") .. " " .. (rec.id or ""))
+    for _, kw in ipairs(ROGUE_ARCHETYPES) do
+        if string.find(hay, kw, 1, true) ~= nil then return true end
+    end
+    return false
+end
+
+local function pm_isOneHandBladedWeapon(weapon)
+    if not weapon or not weapon:isValid() or not types.Weapon.objectIsInstance(weapon) then return false end
+    local okW, rec = pcall(types.Weapon.record, weapon)
+    if not okW or not rec then return false end
+    local wt = rec.type
+    return wt == types.Weapon.TYPE.ShortBladeOneHand
+        or wt == types.Weapon.TYPE.LongBladeOneHand
+        or wt == types.Weapon.TYPE.AxeOneHand
+end
+
+local function pm_isOneHandMelee(weapon)
+    if not weapon or not weapon:isValid() or not types.Weapon.objectIsInstance(weapon) then return false end
+    local okW, rec = pcall(types.Weapon.record, weapon)
+    if not okW or not rec then return false end
+    local wt = rec.type
+    return wt == types.Weapon.TYPE.ShortBladeOneHand
+        or wt == types.Weapon.TYPE.LongBladeOneHand
+        or wt == types.Weapon.TYPE.BluntOneHand
+        or wt == types.Weapon.TYPE.AxeOneHand
+end
+
+local CLAW_CREATURE_KEYWORDS = {
+    "clannfear", "scamp", "nix", "kagouti", "alit", "rat", "wolf", "bear",
+    "spriggan", "werewolf", "cliff", "dreugh", "stalker", "shadow", "hound",
+    "durzog", "riekling", "goblin", "ghoul", "bonewalker", "daedroth", "hunger"
+}
+
+local function pm_isClawOrBladedCreature(creature, atkWep)
+    if not creature or not creature:isValid() or not types.Creature.objectIsInstance(creature) then return false end
+    if pm_isOneHandBladedWeapon(atkWep) then return true end
+    if atkWep then return false end
+    local okC, rec = pcall(types.Creature.record, creature)
+    if not okC or not rec then return false end
+    local hay = string.lower((rec.name or "") .. " " .. (rec.id or ""))
+    for _, kw in ipairs(CLAW_CREATURE_KEYWORDS) do
+        if string.find(hay, kw, 1, true) ~= nil then return true end
+    end
+    return false
+end
+
+local function pm_tryAssassinBackstab(attack, fwdDot)
+    if not getOpt(secGeneral, 'assassinBackstabEnabled', true) then return end
+    if not attack or not attack.attacker or not attack.attacker:isValid() then return end
+    local atkWep = attack.weapon or types.Actor.getEquipment(attack.attacker, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    local eligible = (pm_isRogueOrAssassinNpc(attack.attacker) and pm_isOneHandMelee(atkWep))
+                  or pm_isClawOrBladedCreature(attack.attacker, atkWep)
+    if not eligible then return end
+
+    local now = core.getSimulationTime()
+    local isRearHit = (fwdDot ~= nil and fwdDot < -0.35)
+    local inWindow = (pm_rearExposureUntil > now and pm_rearExposureAttackerId == attack.attacker.id)
+
+    if isRearHit then
+        pm_rearExposureUntil = now + 1.0
+        pm_rearExposureAttackerId = attack.attacker.id
+    end
+
+    if isRearHit or inWindow then
+        attack.damage.health = attack.damage.health * 2.0
+        attack.damage.fatigue = (attack.damage.fatigue or 0) + 18
+        pcall(core.sound.playSound3d, 'Critical Damage', self, { volume = 0.90, pitch = 1.08 })
+        bw_showMessage('Backstabbed!')
+    end
+end
+
+local function pm_applyFootworkExposure(attack)
+    if not attack or not attack.attacker or not attack.attacker:isValid() then return end
+    local dx = attack.attacker.position.x - self.position.x
+    local dy = attack.attacker.position.y - self.position.y
+    local dist = math.sqrt(dx * dx + dy * dy)
+    local fwdDot = nil
+    if dist > 0 then
+        local yaw = self.rotation:getYaw()
+        fwdDot = (math.sin(yaw) * (dx / dist)) + (math.cos(yaw) * (dy / dist))
+    end
+
+    pm_tryAssassinBackstab(attack, fwdDot)
+
+    if not getOpt(secGeneral, 'footworkExposureEnabled', true) then return end
+    local moveY = (self.controls and self.controls.movement) or 0
+    if moveY < -0.15 then
+        attack.damage.fatigue = (attack.damage.fatigue or 0) + 10
+    end
+    if fwdDot ~= nil and fwdDot < 0.25 then
+        attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
+    end
+end
 local function onHit(attack)
     if attack and not attack.isWeaponCleave and attack.damage and attack.damage.health and attack.damage.health > 0 then bw_nativeRumble(math.min(1.0, 0.20 + attack.damage.health/60.0), math.min(1.0, 0.30 + attack.damage.health/50.0), 95) end
     if attack and attack.isWeaponCleave then return end
@@ -516,6 +650,7 @@ local function onHit(attack)
         return
     end
 
+    pm_applyFootworkExposure(attack)
     local zone = resolveBodyZone(attack)
 
     if headLockoutSwings > 0 then
@@ -546,7 +681,7 @@ local function onHit(attack)
     end
 
     if debugMode then
-        ui.showMessage(string.format('[DEBUG] Spot: %s | SlotAR: %.1f (-%.1f dmg) | HeadLock: %d',
+        bw_showMessage(string.format('[DEBUG] Spot: %s | SlotAR: %.1f (-%.1f dmg) | HeadLock: %d',
             zone, slotAR, arMitigation, headLockoutSwings))
     end
 
@@ -556,22 +691,22 @@ local function onHit(attack)
 
     if not canTriggerWeakpointProc() or not rollProcSuccess(zone) then
         if zone == 'head' then
-            ui.showMessage(L('head_glanced'))
+            bw_showMessage(L('head_glanced'))
         elseif zone == 'arm' then
-            ui.showMessage(L('arm_hit'))
+            bw_showMessage(L('arm_hit'))
         elseif zone == 'legs' then
-            ui.showMessage(L('leg_hit'))
+            bw_showMessage(L('leg_hit'))
         end
         return
     end
 
     if rollSlotArmorBlock(zone, slotAR) then
         if zone == 'head' then
-            ui.showMessage(L('head_deflected'))
+            bw_showMessage(L('head_deflected'))
         elseif zone == 'arm' then
-            ui.showMessage(L('arm_prevented'))
+            bw_showMessage(L('arm_prevented'))
         elseif zone == 'legs' then
-            ui.showMessage(L('leg_absorbed'))
+            bw_showMessage(L('leg_absorbed'))
         end
         return
     end
@@ -580,9 +715,9 @@ local function onHit(attack)
 
     if zone == 'arm' then
         if tryDisarm() then
-            ui.showMessage(L('arm_disarmed'))
+            bw_showMessage(L('arm_disarmed'))
         else
-            ui.showMessage(L('arm_hit'))
+            bw_showMessage(L('arm_hit'))
         end
     elseif zone == 'head' then
         applyHeadDebuff(nil, false)
@@ -607,10 +742,10 @@ end
 local debugInterface = {
     toggle = function()
         debugMode = not debugMode
-        ui.showMessage('BodyWeakpoints Debug: ' .. (debugMode and 'ON' or 'OFF'))
+        bw_showMessage('BodyWeakpoints Debug: ' .. (debugMode and 'ON' or 'OFF'))
     end,
     ar = function()
-        ui.showMessage(string.format('Slot AR - Head: %.1f | Torso: %.1f | Arms: %.1f | Legs: %.1f',
+        bw_showMessage(string.format('Slot AR - Head: %.1f | Torso: %.1f | Arms: %.1f | Legs: %.1f',
             getZoneEffectiveAR('head'),
             getZoneEffectiveAR('torso'),
             getZoneEffectiveAR('arm'),
@@ -638,6 +773,10 @@ return {
     interfaceName = 'BodyWeakpointsDebug',
     interface = debugInterface,
     engineHandlers = {
+        onLoad = function()
+            pm_rearExposureUntil = 0
+            pm_rearExposureAttackerId = nil
+        end,
         onInit = function()
             announceLoaded()
         end,
@@ -686,7 +825,7 @@ return {
                     effects = { 0 },
                     caster = self.object,
                 })
-                ui.showMessage(L('leg_rooted'))
+                bw_showMessage(L('leg_rooted'))
             end
         end,
         BodyWeakpoints_ApplyHeadWeakness = function(data)
@@ -700,7 +839,7 @@ return {
         end,
         BodyWeakpoints_Notify = function(data)
             if data and data.msg then
-                ui.showMessage(data.msg)
+                bw_showMessage(data.msg)
             end
         end,
     }

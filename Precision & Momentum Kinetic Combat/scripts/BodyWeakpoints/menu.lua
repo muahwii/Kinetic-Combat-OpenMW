@@ -25,6 +25,13 @@ I.Settings.registerGroup({
                 items = { 'standard', 'brutal', 'tactical', 'arcade' },
             },
         },
+                {
+            key = 'showMessages',
+            renderer = 'checkbox',
+            name = 'Show Combat Messages',
+            description = 'Displays on-screen HUD messages for weakpoint hits, parries, concussions, and limb procs.',
+            default = true,
+        },
         {
             key = 'enabled',
             renderer = 'checkbox',

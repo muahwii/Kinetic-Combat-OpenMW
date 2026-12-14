@@ -27,15 +27,7 @@ local MAX_WEAKPOINTS_PER_MIN = 4
 local WEAKPOINT_COOLDOWN = 4.0
 local HEAD_SWING_LOCKOUT = 2
 
--- Roll 1: Contact Point Distribution by Player Swing Type (Lowered head weight)
-local SWING_WEIGHTS = {
-    chop   = { torso = 60, head = 15, arm = 20, legs = 5 },
-    slash  = { torso = 55, head = 5,  arm = 30, legs = 10 },
-    thrust = { torso = 55, head = 5,  arm = 10, legs = 30 },
-}
-
--- Roll 2: Proc Chance (%) when NPC weakpoint is hit
-local PROC_CHANCE = {
+-- Roll 2: Proc Chance = {
     head = 15,
     arm  = 20,
     legs = 25,
@@ -74,7 +66,6 @@ local function isSpearWeapon(weapon)
     local rec = types.Weapon.record(weapon)
     return rec and rec.type == types.Weapon.TYPE.SpearTwoWide
 end
-
 
 local ZONE_SLOTS = {
     head  = { types.Actor.EQUIPMENT_SLOT.Helmet },
@@ -219,17 +210,6 @@ local function recordWeakpointProc()
     table.insert(weakpointTimestamps, now)
 end
 
-local function rollWeightedZone(weights)
-    local roll = math.random(1, 100)
-    local acc = weights.torso
-    if roll <= acc then return 'torso' end
-    acc = acc + weights.head
-    if roll <= acc then return 'head' end
-    acc = acc + weights.arm
-    if roll <= acc then return 'arm' end
-    return 'legs'
-end
-
 local function applyHeadDebuff(duration)
     local intStat = types.Actor.stats.attributes.intelligence(self)
 
@@ -279,6 +259,30 @@ local function pm_getNpcCompactBounds(actor)
     return 18.0 * s, 18.0 * s, 124.0 * s
 end
 
+local function pm_intersectRayAABB(origin, dir, bMin, bMax)
+    local tMin, tMax = 0.0, 1e9
+    local axes = {
+        { origin.x, dir.x, bMin.x, bMax.x },
+        { origin.y, dir.y, bMin.y, bMax.y },
+        { origin.z, dir.z, bMin.z, bMax.z },
+    }
+    for _, ax in ipairs(axes) do
+        local o, d, mn, mx = ax[1], ax[2], ax[3], ax[4]
+        if math.abs(d) < 1e-6 then
+            if o < mn or o > mx then return nil end
+        else
+            local invD = 1.0 / d
+            local t1 = (mn - o) * invD
+            local t2 = (mx - o) * invD
+            if t1 > t2 then t1, t2 = t2, t1 end
+            if t1 > tMin then tMin = t1 end
+            if t2 < tMax then tMax = t2 end
+            if tMin > tMax then return nil end
+        end
+    end
+    return origin + (dir * tMin)
+end
+
 local function resolveBodyZone(attack)
     local hx, hy, height = pm_getNpcCompactBounds(self)
     local halfWidth = math.max(hx, hy)
@@ -293,51 +297,86 @@ local function resolveBodyZone(attack)
     else
         local atk = attack and attack.attacker or nil
         if atk and atk:isValid() then
+            local _, _, atkHeight = pm_getNpcCompactBounds(atk)
+            local eyePos = atk.position + util.vector3(0, 0, atkHeight * 0.88)
+            local atkYaw = atk.rotation:getYaw()
+            local pitch = atk.rotation:getPitch()
+            local cp = math.cos(pitch)
+            local aimDir = util.vector3(math.sin(atkYaw) * cp, math.cos(atkYaw) * cp, -math.sin(pitch))
+
             local dx = self.position.x - atk.position.x
             local dy = self.position.y - atk.position.y
-            local horizDist = math.sqrt(dx * dx + dy * dy)
-            local _, _, atkHeight = pm_getNpcCompactBounds(atk)
-            local atkEyeZ = atk.position.z + (atkHeight * 0.88)
-            local pitch = atk.rotation:getPitch()
-            local impactZ = atkEyeZ - (math.tan(pitch) * horizDist)
-            local atkYaw = atk.rotation:getYaw()
-            local atkFwdX = math.sin(atkYaw)
-            local atkFwdY = math.cos(atkYaw)
-            local projX = atk.position.x + (atkFwdX * horizDist) - self.position.x
-            local projY = atk.position.y + (atkFwdY * horizDist) - self.position.y
-            hitOffset = util.vector3(projX, projY, impactZ - self.position.z)
+            local centerDist = math.sqrt(dx * dx + dy * dy)
+            local rayLen = centerDist + halfWidth + 48.0
+
+            local okRay, ray = pcall(nearby.castRay, eyePos, eyePos + (aimDir * rayLen), { ignore = atk })
+            if okRay and ray and ray.hit and ray.hitObject and ray.hitObject.id == self.id and ray.hitPos then
+                hitOffset = ray.hitPos - self.position
+            else
+                local bMin = util.vector3(self.position.x - hx, self.position.y - hy, self.position.z)
+                local bMax = util.vector3(self.position.x + hx, self.position.y + hy, self.position.z + height)
+                local boxHit = pm_intersectRayAABB(eyePos, aimDir, bMin, bMax)
+                if boxHit then
+                    hitOffset = boxHit - self.position
+                else
+                    local surfDist = math.max(1.0, centerDist - (halfWidth * 0.65))
+                    local impactZ = eyePos.z - (math.tan(pitch) * surfDist)
+                    local projX = atk.position.x + (math.sin(atkYaw) * surfDist) - self.position.x
+                    local projY = atk.position.y + (math.cos(atkYaw) * surfDist) - self.position.y
+                    hitOffset = util.vector3(projX, projY, impactZ - self.position.z)
+                end
+            end
         end
     end
 
     if hitOffset then
         local zRatio = math.max(0.0, math.min(1.0, hitOffset.z / math.max(1.0, height)))
-        local lateralDist = math.abs(rightVec:dot(hitOffset))
+        local signedLateral = rightVec:dot(hitOffset)
+        local lateralDist = math.abs(signedLateral)
         local forwardDist = fwdVec:dot(hitOffset)
+        local armSide = (signedLateral < 0) and 'leftarm' or 'rightarm'
 
         if isQuadruped then
             if zRatio < 0.30 then
-                return 'legs'
+                return 'legs', 'legs'
             elseif forwardDist >= (halfWidth * 0.65) and zRatio >= 0.35 then
-                return 'head'
+                return 'head', 'head'
             elseif lateralDist >= (halfWidth * 0.52) then
-                return 'arm'
+                return 'arm', armSide
             end
-            return 'torso'
+            return 'torso', 'torso'
         else
-            if zRatio >= 0.85 then
-                return 'head'
-            elseif zRatio < 0.34 then
-                return 'legs'
-            elseif zRatio >= 0.36 and zRatio <= 0.83 and lateralDist >= (halfWidth * 0.45) then
-                return 'arm'
+            if zRatio >= 0.84 then
+                return 'head', 'head'
+            elseif zRatio < 0.35 then
+                return 'legs', 'legs'
+            elseif zRatio >= 0.36 and zRatio <= 0.83 and lateralDist >= (halfWidth * 0.44) then
+                return 'arm', armSide
             end
-            return 'torso'
+            return 'torso', 'torso'
         end
     end
 
-    return 'torso'
+    return 'torso', 'torso'
 end
 
+local function pm_applyNpcFootworkExposure(attack)
+    if not attack or not attack.attacker or not attack.attacker:isValid() then return end
+    local moveY = (self.controls and self.controls.movement) or 0
+    if moveY < -0.15 then
+        attack.damage.fatigue = (attack.damage.fatigue or 0) + 10
+    end
+    local dx = attack.attacker.position.x - self.position.x
+    local dy = attack.attacker.position.y - self.position.y
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist > 0 then
+        local yaw = self.rotation:getYaw()
+        local fwdDot = (math.sin(yaw) * (dx / dist)) + (math.cos(yaw) * (dy / dist))
+        if fwdDot < 0.25 then
+            attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
+        end
+    end
+end
 local function onHit(attack)
     if not attack.attacker or not types.Player.objectIsInstance(attack.attacker) then
         return
@@ -346,16 +385,18 @@ local function onHit(attack)
         return
     end
 
-    local zone = resolveBodyZone(attack)
+    pm_applyNpcFootworkExposure(attack)
+    local zone, subZone = resolveBodyZone(attack)
 
     if headLockoutSwings > 0 then
         headLockoutSwings = headLockoutSwings - 1
         if zone == 'head' then
             zone = 'torso'
+            subZone = 'torso'
         end
     end
 
-    local slotAR = getZoneEffectiveAR(zone)
+    local slotAR = getZoneEffectiveAR(subZone or zone)
 
     if zone == 'arm' then
         attack.damage.health = attack.damage.health * ARM_DMG_MULT
@@ -410,7 +451,7 @@ local function onHit(attack)
         if zone == 'head' then
             notifyPlayer(attack, 'Enemy Head Hit!')
         elseif zone == 'arm' then
-            notifyPlayer(attack, 'Enemy Arm Hit!')
+            notifyPlayer(attack, (subZone == 'leftarm') and 'Enemy Left Arm Hit!' or 'Enemy Right Arm Hit!')
         elseif zone == 'legs' then
             notifyPlayer(attack, 'Enemy Leg Hit!')
         end
@@ -421,7 +462,7 @@ local function onHit(attack)
         if zone == 'head' then
             notifyPlayer(attack, 'Enemy Helmet deflected your concussion!')
         elseif zone == 'arm' then
-            notifyPlayer(attack, 'Enemy Arm Armor prevented a disarm!')
+            notifyPlayer(attack, (subZone == 'leftarm') and 'Enemy Left Pauldron/Gauntlet deflected disarm!' or 'Enemy Right Pauldron/Gauntlet deflected disarm!')
         elseif zone == 'legs' then
             notifyPlayer(attack, 'Enemy Leg Armor absorbed the blow!')
         end
@@ -434,7 +475,7 @@ local function onHit(attack)
         if tryDisarm() then
             notifyPlayer(attack, 'Disarmed enemy weapon!')
         else
-            notifyPlayer(attack, 'Enemy Arm Hit!')
+            notifyPlayer(attack, (subZone == 'leftarm') and 'Enemy Left Arm Hit!' or 'Enemy Right Arm Hit!')
         end
     elseif zone == 'head' then
         applyHeadDebuff(HEAD_DEBUFF_DURATION)
