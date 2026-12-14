@@ -337,21 +337,32 @@ local function resolveBodyZone(attack)
         local forwardDist = fwdVec:dot(hitOffset)
         local armSide = (signedLateral < 0) and 'leftarm' or 'rightarm'
 
-        if isQuadruped then
-            if zRatio < 0.30 then
-                return 'legs', 'legs'
-            elseif forwardDist >= (halfWidth * 0.65) and zRatio >= 0.35 then
+        local isFlyer = (hx > hy * 1.55)
+        if isFlyer then
+            if zRatio >= 0.76 and forwardDist >= (hy * 0.35) then
                 return 'head', 'head'
-            elseif lateralDist >= (halfWidth * 0.52) then
+            elseif lateralDist >= (hx * 0.25) then
+                return 'arm', armSide
+            elseif zRatio < 0.56 then
+                return 'legs', 'legs'
+            end
+            return 'torso', 'torso'
+        elseif isQuadruped then
+            if zRatio < 0.42 then
+                return 'legs', 'legs'
+            elseif forwardDist >= (halfWidth * 0.55) and zRatio >= 0.79 then
+                return 'head', 'head'
+            elseif zRatio >= 0.45 and zRatio <= 0.74 and lateralDist >= (halfWidth * 0.68) then
                 return 'arm', armSide
             end
             return 'torso', 'torso'
         else
-            if zRatio >= 0.84 then
+            local headThresh = (height > 130.0) and 0.81 or 0.84
+            if zRatio >= headThresh then
                 return 'head', 'head'
             elseif zRatio < 0.35 then
                 return 'legs', 'legs'
-            elseif zRatio >= 0.36 and zRatio <= 0.83 and lateralDist >= (halfWidth * 0.44) then
+            elseif zRatio >= 0.36 and zRatio <= 0.83 and lateralDist >= (halfWidth * 0.56) then
                 return 'arm', armSide
             end
             return 'torso', 'torso'
