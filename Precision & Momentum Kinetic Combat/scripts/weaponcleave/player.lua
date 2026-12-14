@@ -28,6 +28,181 @@ local okCam, camera = pcall(require, 'openmw.camera'); if not okCam then camera 
 
 local Actor, Weapon = types.Actor, types.Weapon
 local settings = storage.playerSection('SettingsWeaponCleave')
+local betaSettings = storage.playerSection('SettingsKineticBeta')
+local function getBeta(key, fallback)
+    local v = betaSettings:get(key)
+    if v == nil then return fallback end
+    return v
+end
+
+local local pm_slipCounterUntil = 0
+local pm_slipCooldownUntil = 0
+local pm_enemySwingTracker = {}
+
+local function pm_sendKineticFX(pos, fxType, hitstop)
+    core.sendGlobalEvent('PM_KineticFX', {
+        pos = pos,
+        fxType = fxType,
+        sparks = getBeta('enableHitSparks', true),
+        hitstop = (hitstop == true) and getBeta('enableHitstop', true),
+    })
+end
+
+local function pm_isProtectedAllyInCombat(target)
+    if not getBeta('enableAllySafeCleave', true) then return false end
+    if not target or not target:isValid() or target.id == self.id then return false end
+    if not types.NPC.objectIsInstance(target) and not types.Creature.objectIsInstance(target) then return false end
+
+    -- Only active when at least one other hostile actor is engaged nearby (preserves out-of-combat ghost/summon hitting)
+    local hasHostileCombat = false
+    for _, act in ipairs(nearby.actors) do
+        if act.id ~= self.id and act.id ~= target.id and act:isValid() and not Actor.isDead(act) then
+            if (act.position - self.position):length() <= 650 and Actor.getStance(act) ~= Actor.STANCE.Nothing then
+                hasHostileCombat = true
+                break
+            end
+        end
+    end
+    if not hasHostileCombat then return false end
+
+    -- Check if target is friendly/neutral (not in weapon/spell hostile stance toward player)
+    if types.NPC.objectIsInstance(target) then
+        local disp = types.NPC.getDisposition and types.NPC.getDisposition(target, self) or 50
+        if disp >= 45 and Actor.getStance(target) == Actor.STANCE.Nothing then
+            return true
+        end
+    end
+    -- Protect active followers/summons whose record/AI is allied
+    local recId = tostring(target.recordId or ""):lower()
+    if string.find(recId, "summon", 1, true) or string.find(recId, "_follower", 1, true) or string.find(recId, "companion", 1, true) then
+        return true
+    end
+    return false
+end
+local function pm_isLongTwoHander(weapon)
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return false end
+    local wt = Weapon.record(weapon).type
+    return wt == Weapon.TYPE.LongBladeTwoHand
+        or wt == Weapon.TYPE.AxeTwoHand
+        or wt == Weapon.TYPE.BluntTwoWide
+        or wt == Weapon.TYPE.BluntTwoClose
+        or wt == Weapon.TYPE.SpearTwoWide
+end
+
+local pm_lastBetaSync = 0
+local pm_hasActiveBurden = false
+local function pm_clearWeaponBurden()
+    if not pm_hasActiveBurden then return end
+    pm_hasActiveBurden = false
+    local active = Actor.activeSpells(self)
+    if active then
+        for _, sp in pairs(active) do
+            if string.find(tostring(sp.name or ''), 'Drawn Weapon Weight', 1, true) then
+                pcall(function() active:remove(sp.activeSpellId or sp.id) end)
+            end
+        end
+    end
+end
+local pm_lastBurdenPulse = 0
+local function pm_updateDrawnWeaponSpeed(now)
+    if (now - pm_lastBurdenPulse) < 1.1 then return end
+    pm_lastBurdenPulse = now
+    if genSettings:get('masterModEnabled') == false or pm_compat.externalSpeed or not getBeta('enableHandleStrikes', true) then return end
+    if Actor.getStance(self) ~= Actor.STANCE.Weapon then pm_clearWeaponBurden(); return end
+    local w = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
+    if not w or not w:isValid() or not Weapon.objectIsInstance(w) then return end
+    local wt = Weapon.record(w).weight or 0
+    if wt >= 18 then
+        local slow = math.min(15, math.max(4, math.floor((wt - 14) * 0.45)))
+        core.sendGlobalEvent('PM_SetWeaponBurden', { player = self, slowAmt = slow })
+    end
+end
+local function pm_checkPresetsAndMaintenance(now)
+    pm_updateDrawnWeaponSpeed(now)
+    pm_syncBetaFlagsToActors(now)
+    if (now - pm_lastBetaSync) < 1.0 then return end
+    pm_lastBetaSync = now
+    local flags = {
+        enableBladeClash = getBeta('enableBladeClash', true),
+        enableMomentumPoise = getBeta('enableMomentumPoise', true),
+        enableHandleStrikes = getBeta('enableHandleStrikes', true),
+        enableSlipCounter1H = getBeta('enableSlipCounter1H', true),
+        enableShieldRimSkim = getBeta('enableShieldRimSkim', true),
+        enableLimbTrauma = getBeta('enableLimbTrauma', true),
+        enableSpellKnockback = getBeta('enableSpellKnockback', true),
+        enableSmartAI = getBeta('enableSmartAI', true),
+        enableHitSparks = getBeta('enableHitSparks', true),
+        enableHitstop = getBeta('enableHitstop', true), masterModEnabled = (genSettings:get('masterModEnabled') ~= false),
+    }
+    for _, act in ipairs(nearby.actors) do
+        if act.id ~= self.id and act:isValid() and (act.position - self.position):length() <= 450 then
+            act:sendEvent('PM_SyncBetaFlags', flags)
+        end
+    end
+end
+local pm_hasActiveBurden = false
+local function pm_clearWeaponBurden()
+    if not pm_hasActiveBurden then return end
+    pm_hasActiveBurden = false
+    local active = Actor.activeSpells(self)
+    if active then
+        for _, sp in pairs(active) do
+            if string.find(tostring(sp.name or ''), 'Drawn Weapon Weight', 1, true) then
+                pcall(function() active:remove(sp.activeSpellId or sp.id) end)
+            end
+        end
+    end
+end
+local pm_lastBurdenPulse = 0
+local function pm_updateDrawnWeaponSpeed(now)
+    if (now - pm_lastBurdenPulse) < 1.1 then return end
+    pm_lastBurdenPulse = now
+    if genSettings:get('masterModEnabled') == false or pm_compat.externalSpeed or not getBeta('enableHandleStrikes', true) then return end
+    if Actor.getStance(self) ~= Actor.STANCE.Weapon then pm_clearWeaponBurden(); return end
+    local w = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
+    if not w or not w:isValid() or not Weapon.objectIsInstance(w) then return end
+    local wt = Weapon.record(w).weight or 0
+    if wt >= 18 then
+        local slow = math.min(15, math.max(4, math.floor((wt - 14) * 0.45)))
+        core.sendGlobalEvent('PM_SetWeaponBurden', { player = self, slowAmt = slow })
+    end
+end
+local function pm_checkPresetsAndMaintenance(now)
+    pm_updateDrawnWeaponSpeed(now)
+    pm_syncBetaFlagsToActors(now)
+    pm_updateSlipAndEnemySwings(now)
+    if not getBeta('enableSlipCounter1H', true) and not getBeta('enableBladeClash', true) then return end
+    local w = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
+    local is1H = pm_isOneHandCleaveWeapon(w)
+    local strafing = (input.getBooleanActionValue and (input.getBooleanActionValue('MoveLeft') or input.getBooleanActionValue('MoveRight')))
+        or (math.abs(input.getAxisValue and input.getAxisValue('MoveLeftRight') or 0) > 0.35)
+
+    for _, act in ipairs(nearby.actors) do
+        if act.id ~= self.id and act:isValid() and not Actor.isDead(act) then
+            local dist = (act.position - self.position):length()
+            if dist <= 165 then
+                local attacking = animation.isPlaying(act, 'weapononehand')
+                    or animation.isPlaying(act, 'weapontwohand')
+                    or animation.isPlaying(act, 'weapontwowide')
+                    or animation.isPlaying(act, 'handtohand')
+                if attacking then
+                    if not pm_enemySwingTracker[act.id] then
+                        pm_enemySwingTracker[act.id] = now
+                    end
+                    if is1H and strafing and dist <= 135 and now >= pm_slipCooldownUntil and getBeta('enableSlipCounter1H', true) then
+                        pm_slipCounterUntil = now + 1.15
+                        pm_slipCooldownUntil = now + 2.40
+                        pm_sendKineticFX(self.position + util.vector3(0, 0, 90), 'slip_counter', false)
+                    end
+                else
+                    pm_enemySwingTracker[act.id] = nil
+                end
+            else
+                pm_enemySwingTracker[act.id] = nil
+            end
+        end
+    end
+end
 
 local PM_DAGGER_MIN_HOLD_PLAYER = 0.40
 local PM_1H_CLEAVE_RANGE = 102
@@ -477,10 +652,15 @@ local function pm_checkWallStrike(swing)
     return false
 end
 local function finishSwing()
+    if activeSwing and not activeSwing.hasFirstTarget then pm_momentumStacks = 0 end
+    pm_checkPresetsAndMaintenance(now)
+    pm_updateDrawnWeaponSpeed(now)
+    pm_syncBetaFlagsToActors(now)
+    pm_updateSlipAndEnemySwings(now)
     if not activeSwing then return end
     if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
         activeSwing.wallHit = true
-        activeSwing.blocked = true
+                activeSwing.blocked = true
         finishSwing()
         return
     end
@@ -645,6 +825,7 @@ local function onShieldBlocked()
 end
 
 local function onUpdate(dt)
+    if genSettings:get('masterModEnabled') == false then if activeSwing then finishSwing() end; return end
     if not getSetting('enabled', true) then
         activeSwing = nil
         wasAttackHeld = false
@@ -720,10 +901,14 @@ local function onUpdate(dt)
         end
     end
 
+    pm_checkPresetsAndMaintenance(now)
+    pm_updateDrawnWeaponSpeed(now)
+    pm_syncBetaFlagsToActors(now)
+    pm_updateSlipAndEnemySwings(now)
     if not activeSwing then return end
     if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
         activeSwing.wallHit = true
-        activeSwing.blocked = true
+                activeSwing.blocked = true
         finishSwing()
         return
     end
@@ -745,7 +930,7 @@ local function onUpdate(dt)
     local hits = {}
 
     for _, actor in ipairs(nearby.actors) do
-        if not activeSwing.hitIds[actor.id]
+        if not pm_isProtectedAllyInCombat(actor) and not activeSwing.hitIds[actor.id]
            and actor:isValid()
            and not Actor.isDead(actor) then
 
@@ -783,6 +968,9 @@ local function onUpdate(dt)
             activeSwing.isWhiffStart = false
         else
             activeSwing.extraHits = activeSwing.extraHits + 1
+        if not isFirstTargetOfSwing and activeSwing.extraHits == 1 and getBeta('enableMomentumPoise', true) then
+            pm_momentumStacks = math.min(4, pm_momentumStacks + 1)
+        end
             local stepDecay = decay
             if activeSwing.extraHits >= 3 then
                 stepDecay = stepDecay * 0.45
@@ -807,13 +995,69 @@ local function onUpdate(dt)
             pm_stingPitch = -0.018 * math.max(0.0, getSetting('impactRecoilScale', 1.0))
             pm_stingRoll  = 0.0
         end
-        local dmg = math.floor(activeSwing.currentDamage * sweetMult)
+        -- 1. Crossed Swings (Active Blade Clash)
+        if isFirstTargetOfSwing and getBeta('enableBladeClash', true) and pm_enemySwingTracker[entry.actor.id] then
+            local clashPos = (self.position + entry.actor.position) * 0.5 + util.vector3(0, 0, 96)
+            local myPoise = (Actor.stats.attributes.strength(self).modified * 0.6) + (pm_momentumStacks * 14) + ((activeSwing.charge or 0.5) * 25)
+            local foeStr = (Actor.stats and Actor.stats.attributes and Actor.stats.attributes.strength(entry.actor).modified) or 50
+            local foePoise = foeStr * 0.65
+            pm_sendKineticFX(clashPos, 'clash', true)
+            pm_nativeRumble(0.85, 0.90, 140)
+            local wonClash = myPoise >= foePoise
+            entry.actor:sendEvent('PM_BladeClashResult', {
+                attacker = self,
+                wonByPlayer = wonClash,
+                pushDist = wonClash and 42 or 20,
+            })
+            if wonClash then
+                riposteExpiresAt = core.getSimulationTime() + 1.25
+                if getBeta('enableMomentumPoise', true) then pm_momentumStacks = math.min(4, pm_momentumStacks + 1) end
+            else
+                                pm_stingTimer = 0.14; pm_stingDuration = 0.14; pm_stingPitch = -0.025; pm_stingRoll = 0.015
+            end
+            finishSwing()
+            return
+        end
+
+        -- 2. Point-Blank Handle Strike & Shove on long weapons
+        local isHandleHit = false
+        if isFirstTargetOfSwing and getBeta('enableHandleStrikes', true) and pm_isLongTwoHander(activeSwing.weapon) and (entry.dist or 999) < getBeta('handleCutoffUnits', 48) then
+            isHandleHit = true
+            singleTargetDrag = true
+            sweetMult = 0.50
+            fatigueBonus = fatigueBonus + 24
+            local impactPos = entry.actor.position + util.vector3(0, 0, 88)
+            pm_sendKineticFX(impactPos, 'handle_thud', false)
+            entry.actor:sendEvent('PM_HandleShove', { attacker = self, pushDist = 40.0, poiseDamage = 28 })
+        elseif isFirstTargetOfSwing and pm_isLongTwoHander(activeSwing.weapon) and (entry.dist or 999) < (activeSwing.maxRange * 0.68) then
+            -- Dark & Darker mid-shaft sour-spot (between handle shove and outer blade sweet-spot)
+            sweetMult = sweetMult * 0.78
+        end
+
+        -- 3. Momentum Chain & 1H Sidestep Slip-Counter bonuses
+        local momMult = 1.0
+        if getBeta('enableMomentumPoise', true) and not isHandleHit then
+            momMult = 1.0 + (pm_momentumStacks * (getBeta('momentumDmgPct', 4.5) * 0.01))
+            if isFirstTargetOfSwing then
+                pm_momentumStacks = math.min(4, pm_momentumStacks + 1)
+            end
+        end
+
+        local slipMult = 1.0
+        if getBeta('enableSlipCounter1H', true) and pm_isOneHandCleaveWeapon(activeSwing.weapon) and core.getSimulationTime() <= pm_slipCounterUntil then
+            isSlipCounter = true
+            pm_slipCounterUntil = 0
+            slipMult = 1.25
+            fatigueBonus = fatigueBonus + 16
+        end
+
+        local dmg = math.floor(activeSwing.currentDamage * sweetMult * momMult * slipMult)
         if dmg < MIN_DAMAGE then
             finishSwing()
             return
         end
 
-        if (dmg or 0) >= 18 then pm_nativeShockwave(self.rotation:getYaw(), 780, 160) end
+        if (dmg or 0) >= 18 then pm_nativeShockwave(pm_getVrHandYaw and pm_getVrHandYaw() or self.rotation:getYaw(), 780, 160) end
         pm_nativeRumble(math.min(1.0, 0.25 + (dmg or 10)/70.0), math.min(1.0, 0.35 + (dmg or 10)/60.0), 110); entry.actor:sendEvent('WeaponCleave_TakeHit', {
             attacker = self,
             weapon = (activeSwing.weapon and activeSwing.weapon:isValid()) and activeSwing.weapon or nil,
@@ -822,6 +1066,8 @@ local function onUpdate(dt)
             armorPen = armorPen,
             isFirstTarget = isFirstTargetOfSwing,
             nonLethal = nonLethal,
+            momentumStacks = pm_momentumStacks,
+            isHandleHit = isHandleHit,
         })
         if singleTargetDrag then
             finishSwing()
@@ -833,7 +1079,6 @@ end
 local riposteExpiresAt = 0
 
 consumeRiposteMult = function()
-    pm_updateHandSting(dt)
     local now = core.getSimulationTime()
     if riposteExpiresAt > now then
         riposteExpiresAt = 0
@@ -843,6 +1088,7 @@ consumeRiposteMult = function()
 end
 
 local function reset()
+    pm_momentumStacks = 0; pm_slipCounterUntil = 0
     activeSwing = nil
     wasAttackHeld = false
     wasInWeaponStance = false
@@ -864,7 +1110,7 @@ return {
         WeaponCleave_ShieldBlocked = onShieldBlocked,
         WeaponCleave_ReceiveDrag = function(data)
             if data and data.spellId then
-                Actor.activeSpells(self):add({ id = data.spellId, effects = { 0 } })
+                Actor.activeSpells(self):add({ id = data.spellId, effects = { 0 } }); pm_hasActiveBurden = true
             end
         end,
         WeaponCleave_GrantRiposte = function(data)

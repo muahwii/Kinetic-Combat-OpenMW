@@ -1,84 +1,25 @@
-================================================================================
-  PRECISION AND MOMENTUM: KINETIC COMBAT
-  OpenMW Lua Combat Overhaul (0.49 / 0.50 / 0.51+)
-  Version 1.5.1
-================================================================================
+# Precision and Momentum: Kinetic Combat (v2.0.0)
 
-OVERVIEW
---------
-Precision and Momentum: Kinetic Combat overhauls Morrowind's melee and ranged
-contact model in OpenMW Lua by coupling deterministic 3D surface hit-zone
-resolution with momentum-based cleave physics, terrain impact feedback,
-directional footwork exposure, and asymmetrical weapon-class armor rules.
+**Dark & Darker-inspired physical melee overhaul for OpenMW 0.49, 0.50, and 0.51+.**
 
-CORE ARCHITECTURE
------------------
-Both subsystems operate under a unified OpenMW script registration and share
-a single configuration page under Options -> Scripts -> Precision & Momentum:
+Precision and Momentum replaces Morrowind's static point-and-click combat with deliberate, weighty melee physics where weapon reach, spacing, footwork, and armor pieces actually matter—while keeping your Morrowind skills, fatigue, and RPG progression at the center of every fight.
 
-  1. Exact 3D Ray-to-Mesh & Slot Mitigation Engine (BodyWeakpoints)
-     * Resolves exact 3D impact points via `attack.hitPos`, live `nearby.castRay`
-       mesh intersection, and 3D Ray-AABB bounding-box entry projection across
-       all humanoid, beast, crawler, construct, and airborne creature meshes.
-     * Evaluates armor rating per struck equipment slot (`Helmet`, `Cuirass`,
-       individual `Left` vs. `Right Pauldron/Gauntlet`, `Greaves/Boots`) and
-       handles localized status procs (concussion, disarm, leg burden) with
-       rate-limiting buffers.
-     * Directional Footwork & Rear Backstab (`2x` Damage): Backpedaling while
-       struck (+10 fatigue shock) and flank/rear hits (+14 fatigue shock)
-       disrupt footing symmetrically for players and NPCs. Thief/Assassin/Rogue
-       NPCs with 1-handed weapons and weapon-wielding creatures (Dremora,
-       Skeletons, Golden Saints, Rieklings, Goblins, etc.) wielding 1-handed
-       bladed weapons (Short Blade, Long Blade, 1H Axe) deal 2.0x backstab
-       damage ("Backstabbed!") during a 1.0s rear exposure window.
+## Core Combat Systems (v2.0.0)
+- **3D Weapon Arcs & Ray-to-Mesh Hitboxes:** Swings trace real 3D weapon arcs and bounding-box/mesh surface hit zones (Head, Torso, Left/Right Arm, Legs) across humanoids, beasts, crawlers, and airborne creatures.
+- **Crossed Swings (Active Blade Clashes):** Opposing swings colliding mid-arc clash with sparks, metallic audio, and recoil.
+- **Momentum Chains & Poise Breaks:** Consecutive clean hits build kinetic momentum damage stacks and stagger enemies when their poise breaks.
+- **Point-Blank Handle Shoves & Wall-Pin Crushing:** Inside a long weapon's minimum reach (handleCutoffUnits), attacks land as haft shoves that knock foes back and crush them against walls.
+- **1H Sidestep Slip-Counters:** Sidestepping incoming attacks with a one-handed weapon opens a timed riposte window.
+- **Dark & Darker Shield Rim Bypasses & Shield-on-Back:** Angled strikes can skim past shield rims, and shields carried on your back passively deflect rear blows.
+- **True Limb Trauma, Armor Denting & Localized Procs:** Individual armor pieces dent under repeated blows, helmets mitigate headshot damage, and unblocked hits can trigger concussion blur, arm disarm, or leg burden.
+- **Directional Footwork & Rear Backstab (2.0x):** Backpedaling or getting flanked drains footing, and 1H rogues / weapon-wielding creatures deal 2.0x backstab damage during rear exposure.
+- **Wall-Clank Recoil & Low-Fatigue Form Breakdown:** Hitting stone walls mid-swing rings your weapon and drains fatigue, and fighting below 25% stamina degrades precision.
+- **Smarter Spacing AI & Ally-Safe Cleaves:** Enemies respect weapon reach and falter on poise breaks, while companions and guards are protected from accidental secondary cleaves.
 
-  2. Momentum Cleave, Terrain Recoil & 3D Hitbox Physics (WeaponCleave)
-     * Two-Handed Drag Cleave: Tracks angular camera sweep (`yaw` delta) and
-       3D bounding-box + aim-pitch intersection across an active swing window,
-       carrying momentum into secondary targets with weight-scaled damage
-       decay, fatigue cost, and follow-through drag.
-     * One-Handed Close-Quarters Cleave: Non-dagger 1H weapons project a tight
-       frontal grazing clip (102-unit reach, ~94-deg cone, 38% carry-over or
-       ~28% when holding a shield) so two-handed weapons clearly lead in reach,
-       arc width, sweet-spot power, and crowd cleaves.
-     * Wall & Stone Impact Hand-Sting + Heavy Whiff Recovery: Striking solid
-       walls, doors, or floors mid-swing stops the cleave arc with a metallic/
-       stone impact ring, quadratic ease-out camera shock, and weight-vs-STR
-       fatigue drain (symmetrical for NPCs), while lightweight tabletop clutter
-       is ignored. Charged 2H whiffs carry follow-through recovery scaled by
-       weapon weight, Strength, and Agility.
-     * Low-Fatigue Form Breakdown (<25% Stamina): Below 25% stamina, sweet-spot
-       precision bonuses taper off and hand-sting recoil increases for both
-       players and NPCs until recovering breath.
+## In-Game Configuration (MCM)
+Open **Options -> Scripts -> Precision & Momentum** anytime in-game to choose a 1-click **Combat Feel Preset** (Standard, Brutal / Lethal, Tactical / Heavy Armor, Arcade / Cleave-Heavy) or fine-tune all 47 individual settings across 5 sections, including a one-click **Reset Active Trauma, Dents & Momentum** toggle.
 
-WEAPON-CLASS ARMOR & FATIGUE PROFILES (Symmetrical: Player & NPCs)
---------------------------------------------------------------------
-  * Melee Piercing (Spears & Charged Daggers)
-    - High armor-ignore penetration; daggers never cleave and require a >= 0.40s
-      minimum wind-up hold before triggering armor bypass.
-  * Blunt Weapons (1H Maces/Clubs, Staves, 2H Warhammers)
-    - Deals blunt trauma penetration directly through armor alongside fatigue
-      shock and armor/shield condition degradation on 1H Maces & Clubs.
-  * Axes (1H War Axes & 2H Battle Axes)
-    - Degrades equipped armor and shield condition on hit paired with
-      STR/Axe-scaled armor penetration.
-
-COMPATIBILITY & LOAD ORDER
---------------------------
-  * N'Garde - Active Block and Parry:
-    - Built-in runtime detection yields active parry/riposte authority to
-      N'Garde while keeping weapon cleave, terrain recoil, footwork exposure,
-      and 3D hit-zone physics active. Place Precision and Momentum BELOW
-      N'Garde in your load order.
-  * HUD, Camera & Animation Mods:
-    - Full compatibility out of the box via additive camera offsets and
-      `Scene`-layer concussion rendering.
-
-INSTALLATION
-------------
-  1. Extract the archive into your OpenMW mods directory so that
-     `PrecisionAndMomentum.omwscripts` and the `scripts/` folder sit at the
-     mod root.
-  2. Enable `PrecisionAndMomentum.omwscripts` in the OpenMW Launcher under
-     Content Files -> Scripts (or add `content=PrecisionAndMomentum.omwscripts`
-     to `openmw.cfg`).
+## Installation
+1. Extract **Precision & Momentum Kinetic Combat** into your OpenMW mods folder (or install via Mod Organizer 2).
+2. Enable **PrecisionAndMomentum.omwscripts** in your load order.
+3. *(Optional)* Pair with **[OpenMW_NativeLoader (CSSE)](https://github.com/muahwii/OpenMW_NativeLoader-CSSE)** for XInput controller rumble and native hitstop pacing.

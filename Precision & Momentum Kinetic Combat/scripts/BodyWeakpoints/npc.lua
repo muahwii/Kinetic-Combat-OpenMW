@@ -390,6 +390,7 @@ local function pm_applyNpcFootworkExposure(attack)
     end
 end
 local function onHit(attack)
+    if pm_npcBetaFlags.masterModEnabled == false then return end
     if not attack.attacker or not types.Player.objectIsInstance(attack.attacker) then
         return
     end
@@ -402,7 +403,7 @@ local function onHit(attack)
 
     if headLockoutSwings > 0 then
         headLockoutSwings = headLockoutSwings - 1
-        if zone == 'head' then
+        if zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
             zone = 'torso'
             subZone = 'torso'
         end
@@ -413,7 +414,7 @@ local function onHit(attack)
     if zone == 'arm' then
         attack.damage.health = attack.damage.health * ARM_DMG_MULT
         attack.damage.fatigue = (attack.damage.fatigue or 0) + ARM_FATIGUE_BONUS
-    elseif zone == 'head' then
+    elseif zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
         headLockoutSwings = HEAD_SWING_LOCKOUT
         attack.damage.health = attack.damage.health * HEAD_DMG_MULT
         attack.damage.fatigue = (attack.damage.fatigue or 0) + HEAD_FATIGUE_BONUS
@@ -427,7 +428,15 @@ local function onHit(attack)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + 12
     end
 
-    local arMitigation = slotAR * SLOT_AR_DMG_REDUCTION
+    local dentKey = (zone == 'arm') and (subZone or 'rightarm') or zone
+    local activeDent = pm_zoneDents[dentKey] or 0
+    local effectiveSlotAR = math.max(0, slotAR - activeDent)
+    if slotAR >= 15 then
+        local maxDent = slotAR * 0.50
+        local dentGain = math.max(2, math.floor((attack.damage.health or 8) * 0.25))
+        pm_zoneDents[dentKey] = math.min(maxDent, activeDent + dentGain)
+    end
+    local arMitigation = effectiveSlotAR * SLOT_AR_DMG_REDUCTION
     if isSpearWeapon(atkWeapon) then
         local shieldAR = getEquippedShieldAR()
         local effectiveTargetAR = math.max(slotAR, shieldAR)
@@ -450,6 +459,14 @@ local function onHit(attack)
             end
         end
     end
+        if zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
+        -- Dark & Darker Headshot Multiplier (1.45x unarmored) reduced by Helmet Headshot-Reduction stat
+        local helmRed = math.min(0.60, (effectiveSlotAR or 0) * 0.0075)
+        local hsMult = 1.0 + (0.45 * (1.0 - helmRed))
+        attack.damage.health = math.max(1.0, (attack.damage.health or 1.0) * hsMult)
+    end
+            if penFrac > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
+    end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
@@ -460,7 +477,7 @@ local function onHit(attack)
 
     local chance = PROC_CHANCE[zone] or 0
     if not canTriggerWeakpointProc() or math.random(1, 100) > chance then
-        if zone == 'head' then
+        if zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
             notifyPlayer(attack, 'Enemy Head Hit!')
         elseif zone == 'arm' then
             notifyPlayer(attack, (subZone == 'leftarm') and 'Enemy Left Arm Hit!' or 'Enemy Right Arm Hit!')
@@ -471,7 +488,7 @@ local function onHit(attack)
     end
 
     if rollSlotArmorBlock(slotAR) then
-        if zone == 'head' then
+        if zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
             notifyPlayer(attack, 'Enemy Helmet deflected your concussion!')
         elseif zone == 'arm' then
             notifyPlayer(attack, (subZone == 'leftarm') and 'Enemy Left Pauldron/Gauntlet deflected disarm!' or 'Enemy Right Pauldron/Gauntlet deflected disarm!')
@@ -489,7 +506,7 @@ local function onHit(attack)
         else
             notifyPlayer(attack, (subZone == 'leftarm') and 'Enemy Left Arm Hit!' or 'Enemy Right Arm Hit!')
         end
-    elseif zone == 'head' then
+    elseif zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
         applyHeadDebuff(HEAD_DEBUFF_DURATION)
         notifyPlayer(attack, 'Headshot - Enemy Dazed (2s)!')
     elseif zone == 'legs' then
@@ -499,6 +516,24 @@ local function onHit(attack)
 end
 
 I.Combat.addOnHitHandler(onHit)
+
+local pm_npcBetaFlags = { enableLimbTrauma = true, enableSmartAI = true }
+local pm_traumaTimers = { weapon_arm = 0, shield_arm = 0, leg = 0, head = 0 }
+local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
+local pm_prevHpTrack = nil
+local pm_hesitateTimer = 0
+
+local function pm_isPlayerLongWeapon(playerObj)
+    local eq = types.Actor.getEquipment(playerObj)
+    local w = eq and eq[types.Actor.EQUIPMENT_SLOT.CarriedRight]
+    if not w or not w:isValid() or not types.Weapon.objectIsInstance(w) then return false end
+    local wt = types.Weapon.record(w).type
+    return wt == types.Weapon.TYPE.LongBladeTwoHand
+        or wt == types.Weapon.TYPE.AxeTwoHand
+        or wt == types.Weapon.TYPE.BluntTwoWide
+        or wt == types.Weapon.TYPE.BluntTwoClose
+        or wt == types.Weapon.TYPE.SpearTwoWide
+end
 
 -- NPC Directional Swing AI Helpers
 local function isUsingMelee()
@@ -540,7 +575,14 @@ end
 return {
     engineHandlers = {
         onUpdate = function(dt)
-            if dt <= 0 then return end
+            if dt <= 0 or pm_npcBetaFlags.masterModEnabled == false then return end
+
+            if pm_hesitateTimer > 0 then
+                pm_hesitateTimer = math.max(0, pm_hesitateTimer - dt)
+                self.controls.movement = -1
+                self.controls.use = 0
+                return
+            end
 
             if headDebuffTimer > 0 then
                 headDebuffTimer = headDebuffTimer - dt
@@ -588,6 +630,9 @@ return {
         end,
     },
     eventHandlers = {
+        PM_AllyShock = function(data) if not types.Actor.isDead(self) and (pm_npcBetaFlags.enableSmartAI ~= false) and math.random() <= 0.65 then pm_hesitateTimer = 1.05 end end,
+        PM_SyncBetaFlags = function(f) if f then pm_npcBetaFlags = f end end,
+        PM_ReceiveTraumaSpell = function(data) if data and data.spellId then types.Actor.activeSpells(self):add({ id = data.spellId, effects = { 0 }, caster = self.object }) end end,
         BodyWeakpoints_ApplyBurden = function(data)
             if data and data.spellId then
                 types.Actor.activeSpells(self):add({

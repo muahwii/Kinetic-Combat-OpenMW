@@ -1,3 +1,4 @@
+local pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local input = require('openmw.input')
 local self = require('openmw.self')
 local types = require('openmw.types')
@@ -22,7 +23,7 @@ end
 
 local function bw_showMessage(msg)
     if getOpt(secGeneral, 'showMessages', true) then
-        bw_showMessage(msg)
+        ui.showMessage(msg)
     end
 end
 
@@ -649,6 +650,7 @@ local function onHit(attack)
     if attack and attack.isWeaponCleave then return end
     pm_tryTimedParry(attack)
     pm_applyIncomingKineticRulesAndCap(attack)
+    if not getOpt(secGeneral, 'masterModEnabled', true) then return end
     if not getOpt(secGeneral, 'enabled', true) then return end
     if not attack.damage or not attack.damage.health or attack.damage.health <= 0 then
         return
@@ -671,7 +673,7 @@ local function onHit(attack)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + ARM_FATIGUE_BONUS
     elseif zone == 'head' then
         headLockoutSwings = getOpt(secGeneral, 'headSwingLockout', 2)
-        attack.damage.health = attack.damage.health * getOpt(secDebuffs, 'headDmgMult', 1.75)
+        local rawHeadMultP = getOpt(secDebuffs, 'headDmgMult', 1.75); local helmRedP = math.min(0.60, (slotAR or 0) * 0.0075); attack.damage.health = attack.damage.health * (1.0 + ((rawHeadMultP - 1.0) * (1.0 - helmRedP)))
         attack.damage.fatigue = (attack.damage.fatigue or 0) + HEAD_FATIGUE_BONUS
     elseif zone == 'legs' then
         attack.damage.health = attack.damage.health * getOpt(secDebuffs, 'legDmgMult', 1.0)
@@ -680,6 +682,56 @@ local function onHit(attack)
 
     local arPct = getOpt(secProcs, 'slotArReduction', 15) / 100.0
     local arMitigation = slotAR * arPct
+        -- Symmetrical Player Armor Denting & Unarmored Limb Trauma
+    if attack and attack.successful and attack.attacker and attack.attacker:isValid() and zone then
+        local dentKey = (zone == 'arm') and (subZone or 'rightarm') or zone
+        local curDent = pm_playerZoneDents[dentKey] or 0
+        if (slotAR or 0) >= 15 then
+            local inc = (attack.damage and attack.damage.health) or 8
+            if curDent > 0 and attack.damage and attack.damage.health then
+                attack.damage.health = attack.damage.health + (curDent * 0.20)
+            end
+            pm_playerZoneDents[dentKey] = math.min((slotAR * 0.40), curDent + math.max(1, math.floor(inc * 0.18)))
+        elseif zone ~= 'torso' and math.random() <= 0.28 then
+            local tKind = (zone == 'arm') and 'weapon_arm' or ((zone == 'legs') and 'leg' or 'head')
+            core.sendGlobalEvent('PM_ApplyTraumaSpell', { target = self, kind = tKind, magnitude = 8, duration = 7 })
+        end
+    end
+        -- Dark & Darker style top-rim overhead bypass when player blocks a Chop/high hit with a shield
+    if attack and attack.successful and ((attack.damage and attack.damage.health) or 0) <= 0 then
+        local pShield = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+        if pShield and pShield:isValid() and types.Armor.objectIsInstance(pShield) and types.Armor.record(pShield).type == types.Armor.TYPE.Shield then
+            local isHighOverhead = (attack.type == I.Combat.ATTACK_TYPE.Chop) or (hitOffset and hitOffset.z and (hitOffset.z >= 92 or hitOffset.z <= 42))
+            if isHighOverhead and attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
+                local wR = types.Weapon.record(attack.weapon)
+                local rawTop = (wR and (wR.chopMaxDamage or wR.slashMaxDamage or 12)) or 12
+                local pBlk = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
+                local slipFrac = math.max(0.15, 0.50 - (pBlk * 0.003))
+                if attack.damage then
+                    attack.damage.health = math.max(2, math.floor(rawTop * slipFrac))
+                end
+                core.sendGlobalEvent('PM_KineticFX', { pos = self.position + util.vector3(0, 0, 102), fxType = 'shield_skim', sparks = true, hitstop = false })
+            end
+        end
+    end
+        -- Player Shield-on-Back Protection when sheathed or wielding 2H
+    if zone == 'torso' and isBackHit and attack and attack.damage and (attack.damage.health or 0) > 0 then
+        local pSh = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+        local pWep = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+        local p2H = pWep and pWep:isValid() and types.Weapon.objectIsInstance(pWep) and (
+            types.Weapon.record(pWep).type == types.Weapon.TYPE.LongBladeTwoHand or types.Weapon.record(pWep).type == types.Weapon.TYPE.AxeTwoHand
+            or types.Weapon.record(pWep).type == types.Weapon.TYPE.BluntTwoWide or types.Weapon.record(pWep).type == types.Weapon.TYPE.BluntTwoClose
+            or types.Weapon.record(pWep).type == types.Weapon.TYPE.SpearTwoWide)
+        if pSh and pSh:isValid() and types.Armor.objectIsInstance(pSh) and types.Armor.record(pSh).type == types.Armor.TYPE.Shield
+           and ((types.Actor.getStance(self) == types.Actor.STANCE.Nothing) or p2H) then
+            local shArP = types.Armor.record(pSh).baseArmor or 20
+            local backMitP = math.min(0.45, 0.22 + (shArP * 0.0025))
+            attack.damage.health = math.max(1.0, attack.damage.health * (1.0 - backMitP))
+            core.sendGlobalEvent('PM_KineticFX', { pos = self.position + util.vector3(0, 0, 86), fxType = 'shield_skim', sparks = true, hitstop = false })
+        end
+    end
+            if penFracP > 0 then arMitigation = arMitigation * (1.0 - penFracP) end
+    end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
@@ -822,6 +874,8 @@ return {
         end,
     },
     eventHandlers = {
+        PM_ClearPlayerDents = function() pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 } end,
+        PM_ReceiveTraumaSpell = function(data) if data and data.spellId then types.Actor.activeSpells(self):add({ id = data.spellId, effects = { 0 }, caster = self }) end end,
         WeaponCleave_NpcSecondaryHit = function(data)
             if data and data.damage and data.damage > 0 then bw_nativeRumble(0.35, 0.50, 90) end
             if not data or not data.damage or data.damage <= 0 then return end
