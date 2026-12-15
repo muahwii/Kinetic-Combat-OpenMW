@@ -97,6 +97,8 @@ local SLOT_REF_WEIGHT = {
 
 -- State
 local headDebuffTimer = 0
+local legRootTimer = 0
+local appliedLegSpeedPenalty = 0
 local appliedHeadIntDmg = 0
 local appliedHeadAgiDmg = 0
 local blindOverlay = nil
@@ -111,33 +113,49 @@ local function announceLoaded()
     print('[BodyWeakpoints] Mod loaded successfully.')
 end
 
+local blindTex = nil
 local function setBlindOverlay(active)
-    if blindOverlay then
-        pcall(function() blindOverlay:destroy() end)
-        blindOverlay = nil
-    end
-    if active then
-        local alpha = getOpt(secDebuffs, 'headBlindAlpha', 0.45)
-        if alpha and alpha > 0 then
-            blindOverlay = ui.create({
-                layer = 'HUD',
-                type = ui.TYPE.Image,
-                props = {
-                    relativeSize = util.vector2(1, 1),
-                    color = util.color.rgba(0, 0, 0, alpha),
-                    resource = ui.texture({ path = 'white' }),
-                },
-            })
-        end
+    local alpha = active and getOpt(secDebuffs, 'headBlindAlpha', 0.45) or 0
+    if active and alpha and alpha > 0 then
+        pcall(function()
+            if not blindTex then
+                blindTex = ui.texture({ path = 'white' })
+            end
+            if not blindOverlay then
+                blindOverlay = ui.create({
+                    layer = 'HUD',
+                    type = ui.TYPE.Image,
+                    props = {
+                        relativeSize = util.vector2(1, 1),
+                        color = util.color.rgba(0, 0, 0, alpha),
+                        resource = blindTex,
+                        visible = true,
+                    },
+                })
+            else
+                blindOverlay.layout.props.color = util.color.rgba(0, 0, 0, alpha)
+                blindOverlay.layout.props.visible = true
+                blindOverlay:update()
+            end
+        end)
+    elseif blindOverlay then
+        pcall(function()
+            blindOverlay.layout.props.visible = false
+            blindOverlay:update()
+        end)
     end
 end
 
+local pm_cachedPlayerHeight = nil
 local function getPlayerHeight()
+    if pm_cachedPlayerHeight then return pm_cachedPlayerHeight end
     local bbox = self:getBoundingBox()
     if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
-        return bbox.halfSize.z * 2
+        pm_cachedPlayerHeight = bbox.halfSize.z * 2
+        return pm_cachedPlayerHeight
     end
-    return 124 * self.scale
+    pm_cachedPlayerHeight = 124 * (self.scale or 1.0)
+    return pm_cachedPlayerHeight
 end
 
 local function getSkillValue(stat)
@@ -264,7 +282,7 @@ local function applyHeadDebuff(duration, silent)
     headDebuffTimer = dur
     setBlindOverlay(true)
     if not silent then
-        bw_nativeRumble(0.95, 1.0, 260); core.sendGlobalEvent('BodyWeakpoints_RequestHeadWeakness', { player = self.object })
+        bw_nativeRumble(0.95, 1.0, 260)
         ambient.playSound(HEAD_BLIND_SOUND)
         bw_showMessage(string.format('Headshot - Concussed! (Blind, -%d Int & Weakness to Normal Weapons for %.1fs)',
             intPenalty, dur))
@@ -752,6 +770,9 @@ local function onHit(attack)
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
+    if headDebuffTimer > 0 then
+        attack.damage.health = attack.damage.health * 1.25
+    end
 
     if debugMode then
         bw_showMessage(string.format('[DEBUG] Spot: %s | SlotAR: %.1f (-%.1f dmg) | HeadLock: %d',
@@ -849,6 +870,14 @@ return {
                 camera.setExtraRoll(bw_glanceRoll)
             end
             onParryFrameUpdate()
+            if legRootTimer > 0 then
+                legRootTimer = legRootTimer - math.max(0, dt or 0)
+                if legRootTimer <= 0 and appliedLegSpeedPenalty > 0 then
+                    local spd = types.Actor.stats.attributes.speed(self)
+                    if spd then spd.modifier = (spd.modifier or 0) + appliedLegSpeedPenalty end
+                    appliedLegSpeedPenalty = 0
+                end
+            end
             if headDebuffTimer > 0 then
                 headDebuffTimer = headDebuffTimer - math.max(0, dt or 0)
                 if headDebuffTimer <= 0 then
@@ -888,7 +917,7 @@ return {
     },
     eventHandlers = {
         PM_ClearPlayerDents = function() pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 } end,
-        PM_ReceiveTraumaSpell = function(data) if data and data.spellId then types.Actor.activeSpells(self):add({ id = data.spellId, effects = { 0 }, caster = self }) end end,
+        PM_ReceiveTraumaSpell = function(data) local fat = types.Actor.stats.dynamic.fatigue(self); if fat then fat.current = math.max(0, fat.current - 16) end end,
         WeaponCleave_NpcSecondaryHit = function(data)
             if data and data.damage and data.damage > 0 then bw_nativeRumble(0.35, 0.50, 90) end
             if not data or not data.damage or data.damage <= 0 then return end
@@ -899,21 +928,22 @@ return {
             health.current = math.max(0, health.current - finalDmg)
         end,
         BodyWeakpoints_ApplyBurden = function(data)
-            if data and data.spellId then
-                types.Actor.activeSpells(self):add({
-                    id = data.spellId,
-                    effects = { 0 },
-                    caster = self.object,
-                })
-                bw_showMessage(L('leg_rooted'))
+            local fat = types.Actor.stats.dynamic.fatigue(self)
+            if fat then fat.current = math.max(0, fat.current - 28) end
+            local spd = types.Actor.stats.attributes.speed(self)
+            if spd and appliedLegSpeedPenalty == 0 then
+                appliedLegSpeedPenalty = 45
+                spd.modifier = (spd.modifier or 0) - appliedLegSpeedPenalty
             end
+            legRootTimer = 3.5
+            bw_showMessage(L('leg_rooted'))
         end,
         BodyWeakpoints_ApplyHeadWeakness = function(data)
             if data and data.spellId then
                 types.Actor.activeSpells(self):add({
                     id = data.spellId,
                     effects = { 0 },
-                    caster = self.object,
+                    caster = self,
                 })
             end
         end,

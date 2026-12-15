@@ -154,32 +154,9 @@ return {
                 end
             end
         end,
-        onSave = function() local burdenSpellIds = {}
-local function getBurdenSpell(slowAmt)
-    local m = math.min(18, math.max(1, math.floor(slowAmt or 6)))
-    if burdenSpellIds[m] then return burdenSpellIds[m] end
-    local draft = core.magic.spells.createRecordDraft({
-        name = 'Drawn Weapon Weight (' .. tostring(m) .. ')',
-        type = core.magic.SPELL_TYPE.Spell,
-        cost = 0,
-        effects = {{ id = core.magic.EFFECT_TYPE.DrainAttribute, attribute = 'speed', range = core.magic.RANGE.Self, duration = 2, magnitudeMin = m, magnitudeMax = m }}
-    })
-    burdenSpellIds[m] = world.createRecord(draft).id
-    return burdenSpellIds[m]
-end
-
-local function onSetWeaponBurden(data)
-    if not data or not data.player or not data.player:isValid() then return end
-    local spellId = getBurdenSpell(data.slowAmt)
-    if spellId then data.player:sendEvent('PM_ReceiveWeaponBurden', { spellId = spellId }) end
-end
-
-local function onPushActor(data)
-    if not data or not data.actor or not data.actor:isValid() or not data.pos then return end
-    pcall(function() data.actor:teleport(data.actor.cell, data.pos) end)
-end
-
-return { dragSpellIds = dragSpellIds, traumaSpellIds = traumaSpellIds } end,
+        onSave = function()
+            return { dragSpellIds = dragSpellIds, traumaSpellIds = traumaSpellIds }
+        end,
         onLoad = function(d)
             if world.setSimulationTimeScale then pcall(world.setSimulationTimeScale, 1.0) end
             if d and d.dragSpellIds then dragSpellIds = d.dragSpellIds end

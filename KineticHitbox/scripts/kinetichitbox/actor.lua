@@ -56,10 +56,15 @@ local function onResolveZone(data)
     if zone == 'Head' then
         local helmet = isHumanoid and Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.Helmet) or nil
         local hasHelmet = helmet and helmet:isValid()
-        local glanceChance = hasHelmet and math.max(5, math.floor(65 - (skillRatio * 60))) or 0
+        local rawGlance = hasHelmet and math.max(5, math.floor(65 - (skillRatio * 60))) or 0
+        local isBlunt = (data.weaponType == Weapon.TYPE.BluntTwoClose or data.weaponType == Weapon.TYPE.BluntTwoWide)
+        local glanceChance = isBlunt and math.max(5, math.floor(rawGlance * 0.65)) or rawGlance
 
         if hasHelmet and math.random(1, 100) <= glanceChance then
-            msg = 'Glanced off Helmet!'
+            pcall(function() core.sound.playSound3d('Heavy Armor Hit', self, { volume = 0.9, pitch = 1.32 }) end)
+            if data.attacker and data.attacker:isValid() then
+                data.attacker:sendEvent('KineticHitbox_Feedback', { glanced = true })
+            end
         else
             local mult = 1.0 + ((data.headshotMult or 1.50) - 1.0) * (0.4 + (0.6 * skillRatio))
             local bonusDmg = math.max(0, math.floor(baseDmg * (mult - 1.0)))

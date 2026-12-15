@@ -40,7 +40,7 @@ local SLOT_AR_BLOCK_MULT = 0.65
 local SLOT_AR_MAX_BLOCK = 65
 
 -- Damage & Debuff Tuning
-local HEAD_DMG_MULT = 1.75
+local HEAD_DMG_MULT = 1.45
 local HEAD_FATIGUE_BONUS = 18
 local HEAD_INT_PENALTY = 10
 local HEAD_DEBUFF_DURATION = 2.0
@@ -115,12 +115,16 @@ local function notifyPlayer(attack, msg)
     end
 end
 
+local pm_cachedActorHeight = nil
 local function getActorHeight()
+    if pm_cachedActorHeight then return pm_cachedActorHeight end
     local bbox = self:getBoundingBox()
     if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
-        return bbox.halfSize.z * 2
+        pm_cachedActorHeight = bbox.halfSize.z * 2
+        return pm_cachedActorHeight
     end
-    return 124 * self.scale
+    pm_cachedActorHeight = 124 * (self.scale or 1.0)
+    return pm_cachedActorHeight
 end
 
 local function getSkillValue(stat)
@@ -137,13 +141,13 @@ local function getArmorSkillForPiece(record, slot)
     local medMax = (core.getGMST('fMedMaxMod') or 0.9) * refWeight
 
     if record.weight == 0 then
-        return getSkillValue(types.NPC.stats.skills.unarmored(self))
+        return getSkillValue((types.NPC.objectIsInstance(self) and types.NPC.stats.skills.unarmored(self) or nil))
     elseif record.weight <= lightMax then
-        return getSkillValue(types.NPC.stats.skills.lightarmor(self))
+        return getSkillValue((types.NPC.objectIsInstance(self) and types.NPC.stats.skills.lightarmor(self) or nil))
     elseif record.weight <= medMax then
-        return getSkillValue(types.NPC.stats.skills.mediumarmor(self))
+        return getSkillValue((types.NPC.objectIsInstance(self) and types.NPC.stats.skills.mediumarmor(self) or nil))
     else
-        return getSkillValue(types.NPC.stats.skills.heavyarmor(self))
+        return getSkillValue((types.NPC.objectIsInstance(self) and types.NPC.stats.skills.heavyarmor(self) or nil))
     end
 end
 
@@ -151,7 +155,7 @@ local function getUnarmoredZoneAR()
     if not types.NPC.objectIsInstance(self) then
         return 0
     end
-    local unarmored = getSkillValue(types.NPC.stats.skills.unarmored(self))
+    local unarmored = getSkillValue((types.NPC.objectIsInstance(self) and types.NPC.stats.skills.unarmored(self) or nil))
     if unarmored < 25 then
         return 0
     end
@@ -591,9 +595,16 @@ local function isUsingMelee()
 end
 
 local function hasNearbyPlayer()
-    for _, actor in ipairs(nearby.actors) do
-        if types.Player.objectIsInstance(actor) and (actor.position - self.position):length() <= 260 then
-            return true
+    local list = nearby.players or nearby.actors
+    local sp = self.position
+    local sx, sy, sz = sp.x, sp.y, sp.z
+    for _, actor in ipairs(list) do
+        if types.Player.objectIsInstance(actor) then
+            local ap = actor.position
+            local dx, dy, dz = ap.x - sx, ap.y - sy, ap.z - sz
+            if math.abs(dx) <= 260 and math.abs(dy) <= 260 and math.abs(dz) <= 260 and ((dx * dx + dy * dy + dz * dz) <= 67600) then
+                return true
+            end
         end
     end
     return false
@@ -671,15 +682,11 @@ return {
     eventHandlers = {
         PM_AllyShock = function(data) if not types.Actor.isDead(self) and (pm_npcBetaFlags.enableSmartAI ~= false) and math.random() <= 0.65 then pm_hesitateTimer = 1.05 end end,
         PM_SyncBetaFlags = function(f) if f then pm_npcBetaFlags = f end end,
-        PM_ReceiveTraumaSpell = function(data) if data and data.spellId then types.Actor.activeSpells(self):add({ id = data.spellId, effects = { 0 }, caster = self.object }) end end,
+        PM_ReceiveTraumaSpell = function(data) local fat = types.Actor.stats.dynamic.fatigue(self); if fat then fat.current = math.max(0, fat.current - 22) end end,
         BodyWeakpoints_ApplyBurden = function(data)
-            if data and data.spellId then
-                types.Actor.activeSpells(self):add({
-                    id = data.spellId,
-                    effects = { 0 },
-                    caster = self.object,
-                })
-            end
+            local fat = types.Actor.stats.dynamic.fatigue(self)
+            if fat then fat.current = math.max(0, fat.current - 35) end
+            pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 1.4)
         end,
         BodyWeakpoints_ApplyHeadWeakness = function(data)
             if data and data.spellId then

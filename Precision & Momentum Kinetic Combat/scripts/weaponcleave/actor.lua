@@ -305,9 +305,14 @@ local function pm_pushActorAway(fromActor, dist)
 end
 
 local function pm_broadcastAllyShock(shockPos)
+    local sx, sy, sz = shockPos.x, shockPos.y, shockPos.z
     for _, act in ipairs(nearby.actors) do
-        if act.id ~= self.id and act:isValid() and not Actor.isDead(act) and (act.position - shockPos):length() <= 260 then
-            act:sendEvent('PM_AllyShock', { pos = shockPos })
+        if act.id ~= self.id and act:isValid() and not Actor.isDead(act) then
+            local ap = act.position
+            local dx, dy, dz = ap.x - sx, ap.y - sy, ap.z - sz
+            if math.abs(dx) <= 265 and math.abs(dy) <= 265 and math.abs(dz) <= 265 and ((dx * dx + dy * dy + dz * dz) <= 67600) then
+                act:sendEvent('PM_AllyShock', { pos = shockPos })
+            end
         end
     end
 end

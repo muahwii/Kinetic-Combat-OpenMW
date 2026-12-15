@@ -158,9 +158,11 @@ local function onEvaluateHitLocation(data)
     local hitPos = getAimHitPosition(data.target)
     local zone = classifyHitZone(data.target, hitPos, skill)
 
+    local wepRec = Weapon.record(weapon)
     data.target:sendEvent('KineticHitbox_ResolveZone', {
         attacker = self,
         zone = zone,
+        weaponType = wepRec and wepRec.type or nil,
         baseDamage = data.baseDamage or 0,
         skill = skill,
         skillScaling = getSetting('skillScaling', true),
@@ -187,7 +189,11 @@ return {
     eventHandlers = {
         KineticHitbox_EvaluateHit = onEvaluateHitLocation,
         KineticHitbox_Feedback = function(data)
-            if data and data.text and getSetting('showHitPopups', true) then
+            if not data then return end
+            if data.glanced then
+                pcall(function() ambient.playSound('Heavy Armor Hit', { volume = 0.85, pitch = 1.32 }) end)
+            end
+            if data.text and getSetting('showHitPopups', true) then
                 ui.showMessage(data.text)
             end
         end,

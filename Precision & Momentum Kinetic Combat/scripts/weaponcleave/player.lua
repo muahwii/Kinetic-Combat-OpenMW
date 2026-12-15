@@ -1,3 +1,4 @@
+local onShieldBlocked
 local consumeRiposteMult
 local I = require('openmw.interfaces')
 local function pm_getNativeFlickMult() if I.OpenMWNative and I.OpenMWNative.getMouseVelocity then local v=I.OpenMWNative.getMouseVelocity(); local spd=(v and v.peakSpeed) or 0; if spd > 900 then local mult = 1.0 + math.min(0.20, (spd - 900) / 13000.0); if I.OpenMWNative.setOverlayBanner then I.OpenMWNative.setOverlayBanner(string.format("KINETIC FLICK! %.0f px/s (+%.0f%% DMG)", spd, (mult-1)*100), 1400) end; return mult end end return 1.0 end
@@ -91,19 +92,7 @@ local function pm_isLongTwoHander(weapon)
 end
 
 local pm_lastBetaSync = 0
-local pm_hasActiveBurden = false
-local function pm_clearWeaponBurden()
-    if not pm_hasActiveBurden then return end
-    pm_hasActiveBurden = false
-    local active = Actor.activeSpells(self)
-    if active then
-        for _, sp in pairs(active) do
-            if string.find(tostring(sp.name or ''), 'Drawn Weapon Weight', 1, true) then
-                pcall(function() active:remove(sp.activeSpellId or sp.id) end)
-            end
-        end
-    end
-end
+
 local function pm_syncBetaFlagsToActors(now)
     if (now - pm_lastBetaSync) < 1.0 then return end
     pm_lastBetaSync = now
@@ -125,18 +114,14 @@ local function pm_syncBetaFlagsToActors(now)
         end
     end
 end
-local pm_hasActiveBurden = false
+local pm_appliedBurdenAmt = 0
 local function pm_clearWeaponBurden()
-    if not pm_hasActiveBurden then return end
-    pm_hasActiveBurden = false
-    local active = Actor.activeSpells(self)
-    if active then
-        for _, sp in pairs(active) do
-            if string.find(tostring(sp.name or ''), 'Drawn Weapon Weight', 1, true) then
-                pcall(function() active:remove(sp.activeSpellId or sp.id) end)
-            end
-        end
+    if pm_appliedBurdenAmt <= 0 then return end
+    local spd = Actor.stats and Actor.stats.attributes and Actor.stats.attributes.speed(self)
+    if spd then
+        spd.modifier = (spd.modifier or 0) + pm_appliedBurdenAmt
     end
+    pm_appliedBurdenAmt = 0
 end
 
 local PM_DAGGER_MIN_HOLD_PLAYER = 0.40
@@ -556,20 +541,40 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     if not types.NPC.objectIsInstance(actor) and not types.Creature.objectIsInstance(actor) then
         return nil
     end
-    local dx = actor.position.x - myPos.x
-    local dy = actor.position.y - myPos.y
-    local centerDist = math.sqrt(dx * dx + dy * dy)
-    if centerDist <= 0 then return nil end
+    local actPos = actor.position
+    local dx = actPos.x - myPos.x
+    local dy = actPos.y - myPos.y
+    local coarseDz = actPos.z - myPos.z
+    local reachPad = maxRange + 60.0
+    -- Fast early reject before C++ bounding-box or raycast calls
+    if math.abs(dx) > reachPad or math.abs(dy) > reachPad or math.abs(coarseDz) > (maxRange + 150.0) then
+        return nil
+    end
 
-    local s = math.max(0.1, actor.scale or 1.0)
-    local okB, bbox = pcall(function() return actor:getBoundingBox() end)
-    local hx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
-    local hy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
-    local hz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
+    local centerDist = math.sqrt((dx * dx) + (dy * dy))
+    if centerDist <= 0.001 then return nil end
+
+    -- Cache bounding-box extents per actor per swing to eliminate repeated C++ bridge calls
+    local hx, hy, hz
+    local cachedBox = activeSwing and activeSwing.bboxCache and activeSwing.bboxCache[actor.id]
+    if cachedBox then
+        hx, hy, hz = cachedBox[1], cachedBox[2], cachedBox[3]
+    else
+        local s = math.max(0.1, actor.scale or 1.0)
+        local okB, bbox = pcall(function() return actor:getBoundingBox() end)
+        hx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
+        hy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
+        hz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
+        if activeSwing then
+            activeSwing.bboxCache = activeSwing.bboxCache or {}
+            activeSwing.bboxCache[actor.id] = { hx, hy, hz }
+        end
+    end
 
     local fullHeight = hz * 2.0
-    local targetMidZ = actor.position.z + math.max(18.0, hz)
-    local pivotZ = myPos.z + 92.0
+    local targetMidZ = actPos.z + math.max(18.0, hz)
+    local selfScale = math.max(0.5, self.scale or 1.0)
+    local pivotZ = myPos.z + (92.0 * selfScale)
     local dz = targetMidZ - pivotZ
     local dist3D = math.sqrt((centerDist * centerDist) + (dz * dz))
 
@@ -577,12 +582,15 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local surfaceDist = math.max(1.0, dist3D - bodyRadius)
     if surfaceDist > maxRange then return nil end
 
+    -- Exact crosshair slope projection (clamped at +/- 55 deg) for steep aerial & downhill tracking
+    local clampedPitch = math.max(-0.96, math.min(0.96, aimPitch or 0.0))
+    local bladeZ = pivotZ - (math.tan(clampedPitch) * centerDist)
+
     local isChop = activeSwing and (activeSwing.attackType == 'chop')
     local zPadBottom = isChop and 34.0 or 22.0
     local zPadTop = isChop and 36.0 or 24.0
-    local minZ = actor.position.z - zPadBottom
-    local maxZ = actor.position.z + math.max(42.0, fullHeight) + zPadTop
-    local bladeZ = pivotZ - (math.sin(aimPitch or 0.0) * centerDist)
+    local minZ = actPos.z - zPadBottom
+    local maxZ = actPos.z + math.max(42.0, fullHeight) + zPadTop
 
     if bladeZ < minZ or bladeZ > maxZ then
         return nil
@@ -596,9 +604,12 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
         if cached ~= nil then
             losOk = cached
         else
+            pm_rayIgnoreList = pm_rayIgnoreList or { self, nil }
+            pm_rayIgnoreList[2] = actor
+            pm_rayOpts = pm_rayOpts or { ignore = pm_rayIgnoreList }
             local rayStart = util.vector3(myPos.x, myPos.y, pivotZ)
-            local rayEnd = util.vector3(actor.position.x, actor.position.y, targetMidZ)
-            local okRay, ray = pcall(nearby.castRay, rayStart, rayEnd, { ignore = { self, actor } })
+            local rayEnd = util.vector3(actPos.x, actPos.y, targetMidZ)
+            local okRay, ray = pcall(nearby.castRay, rayStart, rayEnd, pm_rayOpts)
             if okRay and ray and ray.hit and pm_isSolidObstacle(ray.hitObject) then
                 losOk = false
             end
@@ -674,8 +685,9 @@ local function onCleaveTrigger(data)
     end
     if not isTwoHandedMeleeWeapon(weapon) and not pm_isOneHandCleaveWeapon(weapon) then return end
 
+    -- forward local
     if isStaffWeapon(weapon) and lastChargeDuration < 1.0 then
-        onShieldBlocked()
+        if onShieldBlocked then onShieldBlocked() end
         return
     end
     local dmg = data.rawDamage or 0
@@ -773,7 +785,7 @@ local function onCleaveTrigger(data)
     }
 end
 
-local function onShieldBlocked()
+onShieldBlocked = function()
     if not getSetting('enabled', true) then return end
     if not getSetting('shieldStopsCleave', true) then return end
 
@@ -805,10 +817,15 @@ local function pm_updateSlipAndEnemySwings(now)
     local is1H = pm_isOneHandCleaveWeapon(w)
     local strafing = math.abs((self.controls and self.controls.sideMovement) or 0) > 0.25
 
+    local myPosSlip = self.position
+    local mx, my, mz = myPosSlip.x, myPosSlip.y, myPosSlip.z
     for _, act in ipairs(nearby.actors) do
         if act.id ~= self.id and act:isValid() and not Actor.isDead(act) then
-            local dist = (act.position - self.position):length()
-            if dist <= 165 then
+            local ap = act.position
+            local adx, ady, adz = ap.x - mx, ap.y - my, ap.z - mz
+            if math.abs(adx) <= 170 and math.abs(ady) <= 170 and math.abs(adz) <= 170 then
+                local dist = math.sqrt((adx * adx) + (ady * ady) + (adz * adz))
+                if dist <= 165 then
                 local attacking = animation.isPlaying(act, 'weapononehand')
                     or animation.isPlaying(act, 'weapontwohand')
                     or animation.isPlaying(act, 'weapontwowide')
@@ -822,6 +839,9 @@ local function pm_updateSlipAndEnemySwings(now)
                         pm_slipCooldownUntil = now + 2.40
                         pm_sendKineticFX(self.position + util.vector3(0, 0, 90), 'slip_counter', false)
                     end
+                else
+                    pm_enemySwingTracker[act.id] = nil
+                end
                 else
                     pm_enemySwingTracker[act.id] = nil
                 end
@@ -843,7 +863,16 @@ local function pm_updateDrawnWeaponSpeed(now)
     local wt = Weapon.record(w).weight or 0
     if wt >= 18 then
         local slow = math.min(15, math.max(4, math.floor((wt - 14) * 0.45)))
-        core.sendGlobalEvent('PM_SetWeaponBurden', { player = self, slowAmt = slow })
+        if pm_appliedBurdenAmt ~= slow then
+            pm_clearWeaponBurden()
+            local spd = Actor.stats and Actor.stats.attributes and Actor.stats.attributes.speed(self)
+            if spd then
+                spd.modifier = (spd.modifier or 0) - slow
+                pm_appliedBurdenAmt = slow
+            end
+        end
+    else
+        pm_clearWeaponBurden()
     end
 end
 
@@ -1153,6 +1182,15 @@ return {
         WeaponCleave_ReceiveDrag = function(data)
             if data and data.spellId then
                 Actor.activeSpells(self):add({ id = data.spellId, effects = { 0 } }); pm_hasActiveBurden = true
+            end
+        end,
+                PM_ReceiveWeaponBurden = function(data)
+            if not data or not data.spellId then return end
+            if pm_hasActiveBurden then return end
+            pm_hasActiveBurden = true
+            local active = Actor.activeSpells(self)
+            if active then
+                pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self }) end)
             end
         end,
         WeaponCleave_GrantRiposte = function(data)
