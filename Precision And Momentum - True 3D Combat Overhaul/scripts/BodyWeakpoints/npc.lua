@@ -394,6 +394,7 @@ local function pm_applyNpcFootworkExposure(attack)
     end
 end
 local pm_npcBetaFlags = { masterModEnabled = true, enableLimbTrauma = true, enableSmartAI = true }
+local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local function onHit(attack)
     if pm_npcBetaFlags.masterModEnabled == false then return end
     if not attack.attacker or not types.Player.objectIsInstance(attack.attacker) then
@@ -563,7 +564,7 @@ I.Combat.addOnHitHandler(onHit)
 
 pm_npcBetaFlags = pm_npcBetaFlags or { masterModEnabled = true, enableLimbTrauma = true, enableSmartAI = true }
 local pm_traumaTimers = { weapon_arm = 0, shield_arm = 0, leg = 0, head = 0 }
-local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
+pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local pm_prevHpTrack = nil
 local pm_hesitateTimer = 0
 
