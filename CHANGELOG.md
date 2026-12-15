@@ -1,3 +1,5 @@
+## v1.7.1
+- **NPC Squad AI & Spear Shield-Check Stability Fix:** Closed a missing block end in BodyWeakpoints/npc.lua squad healer/caster detection, deduplicated PM_ReceiveGroupHeal, and defined getEquippedShieldAR() for spear armor-piercing checks against shield-bearing NPCs.
 ## v1.7.0
 - **Mid-Swing Feint / Cancel via Ready Weapon:** Pressing Ready Weapon during a windup or the opening frames of a swing cleanly aborts the attack for 6 fatigue, letting you cancel swings before hitting walls or allies without extra keybinds.
 - **Airborne, High-Ground & Vertical Look-Pitch Strikes:** Attacking while airborne (+22% damage, +12 fatigue shock) or from higher elevation (+15% damage, +7 fatigue shock) adds downward momentum, while looking upward or downward dynamically biases 3D hit detection toward the target's head or legs.

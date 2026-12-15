@@ -413,6 +413,21 @@ local function pm_applyNpcFootworkExposure(attack)
         end
     end
 end
+local function getEquippedShieldAR()
+    local leftItem = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+    if not leftItem or not leftItem:isValid() or not types.Armor.objectIsInstance(leftItem) then return 0 end
+    local rec = types.Armor.record(leftItem)
+    if not rec or rec.type ~= types.Armor.TYPE.Shield then return 0 end
+    local baseAR = rec.baseArmor or 0
+    if baseAR <= 0 then return 0 end
+    local itemData = types.Item.itemData(leftItem)
+    local condRatio = 1.0
+    if itemData and itemData.condition and rec.health and rec.health > 0 then
+        condRatio = math.max(0.0, math.min(1.0, itemData.condition / rec.health))
+    end
+    return baseAR * condRatio
+end
+
 local function onHit(attack)
     if not attack or attack.successful == false then return end
     if pm_npcBetaFlags.masterModEnabled == false then return end
@@ -688,6 +703,13 @@ local function pm_updateSquadTactics()
                             end
                         end
                     end
+                    if isHealerRole then break end
+                end
+            end)
+        end
+        isCasterRole = (not isHealerRole) and (clsLower == 'mage' or clsLower == 'sorcerer' or clsLower == 'warlock' or clsLower == 'witch' or clsLower == 'necromancer' or clsLower == 'enchanter' or clsLower == 'witchhunter')
+    end
+
     if isHealerRole then
         pm_isBacklineHealer = true
         pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
@@ -929,12 +951,6 @@ return {
         PM_AllyShock = function(data) if not types.Actor.isDead(self) and (pm_npcBetaFlags.enableSmartAI ~= false) and math.random() <= 0.65 then pm_hesitateTimer = 1.05 end end,
         PM_SyncBetaFlags = function(f) if f then pm_npcBetaFlags = f end end,
         PM_ReceiveTraumaSpell = function(data) local fat = types.Actor.stats.dynamic.fatigue(self); if fat then fat.current = math.max(0, fat.current - 22) end end,
-        PM_ReceiveGroupHeal = function(data)
-            if types.Actor.isDead(self) then return end
-            local hp = types.Actor.stats.dynamic.health(self)
-            if hp then hp.current = math.min(hp.base, hp.current + ((data and data.amount) or 16)) end
-            pcall(core.sound.playSound3d, 'restoration hit', self, { volume = 0.65, pitch = 1.12 })
-        end,
         PM_ReceiveGroupHeal = function(data)
             if types.Actor.isDead(self) then return end
             local hp = types.Actor.stats.dynamic.health(self)
