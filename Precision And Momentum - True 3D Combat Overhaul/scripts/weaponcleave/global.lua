@@ -1,3 +1,4 @@
+﻿local types = require('openmw.types')
 local world = require('openmw.world')
 local core = require('openmw.core')
 local util = require('openmw.util')
@@ -169,5 +170,7 @@ return {
         PM_KineticFX = onKineticFX,
         PM_PushActor = onPushActor,
         PM_SetWeaponBurden = onSetWeaponBurden,
+        BD_CatchProjectile = function(d) if d and d.player and d.player:isValid() and d.recordId then pcall(function() world.createObject(d.recordId, 1):moveInto(types.Actor.inventory(d.player)) end) end end,
     }
 }
+

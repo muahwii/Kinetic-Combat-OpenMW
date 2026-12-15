@@ -1,10 +1,14 @@
+﻿## v1.7.2
+- **Mid-Air Arrow Slicing & Unarmed Catching:** Releasing a melee swing right as an incoming arrow, bolt, or thrown weapon reaches you deflects it out of mid-air with steel clash sparks and audio, while timing an unarmed Hand-to-Hand strike snatches the projectile directly into your inventory.
+- **Weapon Skill, Agility & Fatigue Deflection Rolls:** Deflection success scales with your active melee weapon skill, Agility, and current fatigue, with a configurable 20% chance for splintered shrapnel to graze you for half damage.
+- **MCM Controls:** Added *6. Mid-Air Arrow Slicing & Catching* under *Options -> Scripts -> Precision & Momentum* to configure the swing window, skill roll toggle, shrapnel graze chance, unarmed catching, and fatigue cost.
 ## v1.7.1
 - **NPC Squad AI & Spear Shield-Check Stability Fix:** Closed a missing block end in BodyWeakpoints/npc.lua squad healer/caster detection, deduplicated PM_ReceiveGroupHeal, and defined getEquippedShieldAR() for spear armor-piercing checks against shield-bearing NPCs.
 ## v1.7.0
 - **Mid-Swing Feint / Cancel via Ready Weapon:** Pressing Ready Weapon during a windup or the opening frames of a swing cleanly aborts the attack for 6 fatigue, letting you cancel swings before hitting walls or allies without extra keybinds.
 - **Airborne, High-Ground & Vertical Look-Pitch Strikes:** Attacking while airborne (+22% damage, +12 fatigue shock) or from higher elevation (+15% damage, +7 fatigue shock) adds downward momentum, while looking upward or downward dynamically biases 3D hit detection toward the target's head or legs.
 - **Directional Footwork Leverage (Forward Step-In & Backpedal):** Stepping forward into a swing adds +12% impact damage and +8 fatigue shock, while swinging while retreating reduces leverage by 10%.
-- **Combo Rhythm Cadence & Rotational Swing Torque:** Chaining follow-up swings within 0.15s–0.65s after a swing finishes grants +10% rhythm damage and +6 poise shock, and sweeping your camera horizontally into a swing adds up to +15% rotational torque bonus.
+- **Combo Rhythm Cadence & Rotational Swing Torque:** Chaining follow-up swings within 0.15sâ€“0.65s after a swing finishes grants +10% rhythm damage and +6 poise shock, and sweeping your camera horizontally into a swing adds up to +15% rotational torque bonus.
 - **Sweet-Spot Follow-Through & Shield-Block Batter:** Clean outer sweet-spot hits preserve +15% extra cleave carry-through, and heavy blows against raised shields transfer blunt stamina shock and knockback to the blocker.
 - **Counter-Swing Interrupts & Guard-Crushed Disarms:** Striking an enemy mid-windup interrupts their attack and staggers them, while hitting the arm of a stamina-depleted opponent deterministically disarms them with lateral weapon scatter and metallic clatter.
 - **Squad Shield-Wall, Line-Replacement, Backline Caster & Healer AI:** Shield-bearing frontliners form a semi-circle shield wall to box the player in and slide into open gaps when allies fall, rogues circle-strafe toward your rear backstab cone, healers hang back behind the shield line to pulse group heals for injured teammates, and offensive casters hold behind the wall to select and channel offensive spells while they have magicka.
@@ -45,3 +49,4 @@
 ## v1.3.1
 - Added I.OpenMWNative optional bridge hooks (getMouseVelocity kinetic flick banner, controller rumble, shockwave physics impulses, and frame profiler markers).
 - Refined weapon-type sweet spots, heavy weapon STR/Speed recovery curves, and shield recoil behavior.
+

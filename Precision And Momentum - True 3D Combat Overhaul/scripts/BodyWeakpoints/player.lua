@@ -1,3 +1,4 @@
+﻿local pm_arrowDeflect = require('scripts.BodyWeakpoints.arrow_deflect')
 local pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local input = require('openmw.input')
 local self = require('openmw.self')
@@ -680,6 +681,7 @@ local function onHit(attack)
     if not attack or attack.successful == false then return end
     if not attack.isWeaponCleave and attack.damage and attack.damage.health and attack.damage.health > 0 then bw_nativeRumble(math.min(1.0, 0.20 + attack.damage.health/60.0), math.min(1.0, 0.30 + attack.damage.health/50.0), 95) end
     if attack and attack.isWeaponCleave then return end
+    if pm_arrowDeflect.tryDeflect(attack, bw_showMessage, bw_nativeRumble) then return end
     pm_tryTimedParry(attack)
     pm_applyIncomingKineticRulesAndCap(attack)
     if not getOpt(secGeneral, 'masterModEnabled', true) then return end
@@ -808,6 +810,7 @@ end
 I.Combat.addOnHitHandler(onHit)
 
 local function onParryFrameUpdate()
+            pm_arrowDeflect.update(dt)
     local st = types.Actor.getStance(self)
     local inWeapon = (st == types.Actor.STANCE.Weapon)
     local pressed = input.isActionPressed(input.ACTION.Use)
@@ -866,6 +869,7 @@ return {
                 camera.setExtraRoll(bw_glanceRoll)
             end
             onParryFrameUpdate()
+            pm_arrowDeflect.update(dt)
             if legRootTimer > 0 then
                 legRootTimer = legRootTimer - math.max(0, dt or 0)
                 if legRootTimer <= 0 and appliedLegSpeedPenalty > 0 then
@@ -963,3 +967,4 @@ return {
         end,
     }
 }
+
