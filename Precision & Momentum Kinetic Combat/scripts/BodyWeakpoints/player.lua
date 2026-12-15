@@ -730,8 +730,7 @@ local function onHit(attack)
             core.sendGlobalEvent('PM_KineticFX', { pos = self.position + util.vector3(0, 0, 86), fxType = 'shield_skim', sparks = true, hitstop = false })
         end
     end
-            if penFracP > 0 then arMitigation = arMitigation * (1.0 - penFracP) end
-    end
+    if penFracP > 0 then arMitigation = arMitigation * (1.0 - penFracP) end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end

@@ -35,7 +35,7 @@ local function getBeta(key, fallback)
     return v
 end
 
-local local pm_slipCounterUntil = 0
+local pm_slipCounterUntil = 0
 local pm_slipCooldownUntil = 0
 local pm_enemySwingTracker = {}
 

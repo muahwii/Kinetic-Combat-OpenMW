@@ -1,3 +1,8 @@
+## - 2026-12-15
+### Fixed
+- Fixed a stray end in BodyWeakpoints/player.lua that prevented the script from loading on startup.
+- Fixed a duplicate local local typo in weaponcleave/player.lua that prevented the script from loading on startup.
+
 # Changelog - Precision and Momentum: Kinetic Combat
 
 ## v1.6.0 - Dark & Darker Kinetic Systems, Spacing Physics & Full MCM Overhaul
