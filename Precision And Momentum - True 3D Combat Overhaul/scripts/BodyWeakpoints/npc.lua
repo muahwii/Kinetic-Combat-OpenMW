@@ -1,3 +1,10 @@
+local pm_healerChannelTimer = 0
+local pm_healerSpellChecked = false
+local pm_healerHasSpell = false
+local pm_squadSprint = false
+local pm_retreatYaw = nil
+local pm_isRecoveringMana = false
+local pm_lastManaTick = -10
 local pm_casterSpellPicked = false
 local pm_isBacklineCaster = false
 local pm_casterChannelTimer = 0
@@ -634,6 +641,8 @@ end
 local function pm_updateSquadTactics()
     pm_squadMove = 0
     pm_squadSide = 0
+    pm_squadSprint = false
+    pm_retreatYaw = nil
     pm_isBacklineHealer = false
     pm_isBacklineCaster = false
     desiredDirection = nil
@@ -659,7 +668,7 @@ local function pm_updateSquadTactics()
     if pDistSq <= 67600 and math.abs(pdz) <= 260 then
         desiredDirection = rollAimTarget()
     end
-    if pDistSq > 160000 then return end
+    if pDistSq > 202500 then return end
 
     local isHealerRole = false
     local isCasterRole = false
@@ -667,101 +676,120 @@ local function pm_updateSquadTactics()
     if types.NPC.objectIsInstance(self) then
         local rec = types.NPC.record(self)
         clsLower = string.lower((rec and rec.class) or '')
-        isHealerRole = (clsLower == 'healer' or clsLower == 'priest' or clsLower == 'monk' or clsLower == 'pilgrim' or clsLower == 'savant')
-        isCasterRole = (clsLower == 'mage' or clsLower == 'sorcerer' or clsLower == 'battlemage' or clsLower == 'spellsword' or clsLower == 'warlock' or clsLower == 'witch' or clsLower == 'necromancer' or clsLower == 'enchanter' or clsLower == 'witchhunter')
-    end
-
-    local pDist = math.sqrt(pDistSq)
-    local myAngle = math.atan2(sp.x - pp.x, sp.y - pp.y)
-    local leftCrowded, rightCrowded, frontBlocked = false, false, false
-    local injuredAllies = {}
-    local hasAlliedBackline = (isHealerRole or isCasterRole)
-
-    for _, ally in ipairs(allActors) do
-        if ally.id ~= self.id and ally.id ~= playerObj.id and ally:isValid() and not types.Actor.isDead(ally) then
-            local ap = ally.position
-            local adx, ady = ap.x - sp.x, ap.y - sp.y
-            if (adx * adx + ady * ady) <= 144000 then
-                if types.NPC.objectIsInstance(ally) then
-                    local aRec = types.NPC.record(ally)
-                    local aCls = string.lower((aRec and aRec.class) or '')
-                    if aCls == 'healer' or aCls == 'priest' or aCls == 'monk' or aCls == 'pilgrim' or aCls == 'mage' or aCls == 'sorcerer' or aCls == 'battlemage' or aCls == 'warlock' or aCls == 'witch' or aCls == 'necromancer' then
-                        hasAlliedBackline = true
-                    end
-                end
-                local aHp = types.Actor.stats.dynamic.health(ally)
-                if aHp and aHp.base > 0 and (aHp.current / aHp.base) < 0.78 then
-                    injuredAllies[#injuredAllies + 1] = ally
-                end
-                local allyAngle = math.atan2(ap.x - pp.x, ap.y - pp.y)
-                local diff = allyAngle - myAngle
-                while diff > math.pi do diff = diff - (2 * math.pi) end
-                while diff < -math.pi do diff = diff + (2 * math.pi) end
-                if math.abs(diff) < 0.55 then
-                    local aDistSq = (ap.x - pp.x)^2 + (ap.y - pp.y)^2
-                    if aDistSq < pDistSq then frontBlocked = true end
-                    if diff > 0 then rightCrowded = true else leftCrowded = true end
-                end
-            end
-        end
-    end
-
-    local myHp = types.Actor.stats.dynamic.health(self)
-    if myHp and myHp.base > 0 and (myHp.current / myHp.base) < 0.78 then
-        injuredAllies[#injuredAllies + 1] = self.object
-    end
-
-    local mag = types.Actor.stats.dynamic.magicka(self)
-    local hasMana = mag and (mag.current >= 15)
-
-    if isHealerRole then
-        pm_isBacklineHealer = true
-        if pDist < 260 then
-            pm_squadMove = -1
-        elseif pDist > 380 then
-            pm_squadMove = 1
-        end
-        pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
-        pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
-        local nowSim = core.getSimulationTime()
-        if #injuredAllies > 0 and hasMana and (nowSim - (pm_lastGroupHealTime or -10)) >= 2.2 then
-            pm_lastGroupHealTime = nowSim
-            mag.current = math.max(0, mag.current - 14)
-            pcall(core.sound.playSound3d, 'restoration hit', self, { volume = 0.90, pitch = 1.0 })
-            for _, targetAlly in ipairs(injuredAllies) do
-                targetAlly:sendEvent('PM_ReceiveGroupHeal', { amount = 22, healer = self.object })
-            end
-        end
-    elseif isCasterRole and hasMana then
-        pm_isBacklineCaster = true
-        pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
-        if not pm_casterSpellPicked then
-            pm_casterSpellPicked = true
+        isHealerRole = (string.find(clsLower, 'healer', 1, true) ~= nil or clsLower == 'priest' or clsLower == 'monk' or clsLower == 'pilgrim' or clsLower == 'savant' or clsLower == 'cleric')
+        if not isHealerRole then
             pcall(function()
                 for _, spRec in ipairs(types.Actor.spells(self)) do
-                    if spRec.type == core.magic.SPELL_TYPE.Spell and (spRec.cost or 0) > 0 and (spRec.cost or 0) <= mag.current then
-                        local eff = spRec.effects and spRec.effects[1]
-                        if eff and (eff.range == core.magic.RANGE.Target or eff.range == core.magic.RANGE.Touch) then
-                            types.Actor.setSelectedSpell(self, spRec)
-                            break
+                    if spRec.type == core.magic.SPELL_TYPE.Spell and spRec.effects then
+                        for _, eff in ipairs(spRec.effects) do
+                            if eff.id == core.magic.EFFECT_TYPE.RestoreHealth then
+                                isHealerRole = true
+                                break
+                            end
                         end
                     end
+    if isHealerRole then
+        pm_isBacklineHealer = true
+        pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
+        if not pm_healerSpellChecked then
+            pm_healerSpellChecked = true
+            pcall(function()
+                for _, spRec in ipairs(types.Actor.spells(self)) do
+                    if spRec.type == core.magic.SPELL_TYPE.Spell and (spRec.cost or 0) > 0 and spRec.effects then
+                        for _, eff in ipairs(spRec.effects) do
+                            if eff.id == core.magic.EFFECT_TYPE.RestoreHealth then
+                                types.Actor.setSelectedSpell(self, spRec)
+                                pm_healerHasSpell = true
+                                break
+                            end
+                        end
+                    end
+                    if pm_healerHasSpell then break end
                 end
             end)
         end
-        if pDist < 230 then
-            pm_squadMove = -1
-        elseif pDist > 420 then
-            pm_squadMove = 1
-        else
-            pm_squadMove = 0
-            local nowSim = core.getSimulationTime()
-            if pm_casterChannelTimer <= 0 and (nowSim - (pm_lastCasterVolley or -10)) >= 2.2 then
-                pm_lastCasterVolley = nowSim
-                pm_casterChannelTimer = 1.0
+        if pDist < 260 then
+            if nearestFrontAllyPos then
+                pm_retreatYaw = math.atan2(nearestFrontAllyPos.x - sp.x, nearestFrontAllyPos.y - sp.y)
+            else
+                pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
             end
+        elseif pDist > 400 then
+            pm_squadMove = 1
         end
         pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
+        local nowSim = core.getSimulationTime()
+        if #injuredAllies > 0 and mag and mag.current >= 12 and (nowSim - (pm_lastGroupHealTime or -10)) >= 2.0 then
+            pm_lastGroupHealTime = nowSim
+            pm_healerChannelTimer = 0.75
+            mag.current = math.max(0, mag.current - 12)
+            pcall(core.sound.playSound3d, 'restoration hit', self, { volume = 0.95, pitch = 1.0 })
+            for _, targetAlly in ipairs(injuredAllies) do
+                if targetAlly.id ~= self.id then
+                    targetAlly:sendEvent('PM_ReceiveGroupHeal', { amount = 26, healer = self.object })
+                end
+            end
+        end
+    elseif isCasterRole and (hasMana or livingAllies > 0) then
+        local magPct = (mag and mag.base > 0) and (mag.current / mag.base) or 0
+        if not hasMana then
+            pm_isRecoveringMana = true
+        elseif pm_isRecoveringMana and magPct >= 0.45 and mag.current >= 30 then
+            pm_isRecoveringMana = false
+        end
+
+        if pm_isRecoveringMana then
+            pm_isBacklineHealer = true
+            pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
+            if pDist < 280 then
+                if nearestFrontAllyPos then
+                    pm_retreatYaw = math.atan2(nearestFrontAllyPos.x - sp.x, nearestFrontAllyPos.y - sp.y)
+                else
+                    pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
+                end
+            elseif pDist > 420 then
+                pm_squadMove = 1
+            end
+            local nowSim = core.getSimulationTime()
+            if mag and mag.base > 0 and pm_casterChannelTimer <= 0 and (self.controls.use or 0) == 0 and (nowSim - (pm_lastManaTick or -10)) >= 2.0 then
+                pm_lastManaTick = nowSim
+                mag.current = math.min(mag.base, mag.current + 8)
+            end
+        else
+            pm_isBacklineCaster = true
+            pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
+            if not pm_casterSpellPicked then
+                pm_casterSpellPicked = true
+                pcall(function()
+                    for _, spRec in ipairs(types.Actor.spells(self)) do
+                        if spRec.type == core.magic.SPELL_TYPE.Spell and (spRec.cost or 0) > 0 and (spRec.cost or 0) <= mag.current then
+                            local eff = spRec.effects and spRec.effects[1]
+                            if eff and (eff.range == core.magic.RANGE.Target or eff.range == core.magic.RANGE.Touch) then
+                                types.Actor.setSelectedSpell(self, spRec)
+                                break
+                            end
+                        end
+                    end
+                end)
+            end
+            if pDist < 240 then
+                if nearestFrontAllyPos then
+                    pm_retreatYaw = math.atan2(nearestFrontAllyPos.x - sp.x, nearestFrontAllyPos.y - sp.y)
+                else
+                    pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
+                end
+            elseif pDist > 420 then
+                pm_squadMove = 1
+            else
+                pm_squadMove = 0
+                local nowSim = core.getSimulationTime()
+                if pm_casterChannelTimer <= 0 and (nowSim - (pm_lastCasterVolley or -10)) >= 2.2 then
+                    pm_lastCasterVolley = nowSim
+                    pm_casterChannelTimer = 1.0
+                end
+            end
+            pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
+        end
     else
         local leftItem = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
         local hasShield = leftItem and leftItem:isValid() and types.Armor.objectIsInstance(leftItem) and types.Armor.record(leftItem).type == types.Armor.TYPE.Shield
@@ -770,17 +798,23 @@ local function pm_updateSquadTactics()
             pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or (((math.floor(core.getSimulationTime() * 0.5) % 2) == 0) and 1 or -1))
             if pDist > 130 then pm_squadMove = 1 end
         elseif hasShield or hasAlliedBackline then
-            if frontBlocked then
-                pm_squadSide = leftCrowded and 1 or -1
-            elseif not leftCrowded and rightCrowded then
-                pm_squadSide = -1
-            elseif not rightCrowded and leftCrowded then
-                pm_squadSide = 1
-            end
-            if pDist > 145 then
-                pm_squadMove = 1
-            elseif pDist < 105 then
-                pm_squadMove = -1
+            if backlineThreatened then
+                pm_squadSprint = true
+                if pDist > 105 then pm_squadMove = 1 end
+                pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
+            else
+                if frontBlocked then
+                    pm_squadSide = leftCrowded and 1 or -1
+                elseif not leftCrowded and rightCrowded then
+                    pm_squadSide = -1
+                elseif not rightCrowded and leftCrowded then
+                    pm_squadSide = 1
+                end
+                if pDist > 145 then
+                    pm_squadMove = 1
+                elseif pDist < 105 then
+                    pm_squadMove = -1
+                end
             end
         end
     end
@@ -817,20 +851,52 @@ return {
 
             if pm_npcBetaFlags.enableSmartAI ~= false then
                 if pm_isBacklineHealer then
-                    if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
-                    if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
-                    self.controls.use = 0
+                    if types.Actor.getStance(self) ~= types.Actor.STANCE.Spell then
+                        pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
+                    end
+                    if pm_retreatYaw then
+                        local curY = self.rotation:getYaw()
+                        local diffY = pm_retreatYaw - curY
+                        while diffY > math.pi do diffY = diffY - (2 * math.pi) end
+                        while diffY < -math.pi do diffY = diffY + (2 * math.pi) end
+                        self.controls.yawChange = math.max(-0.18, math.min(0.18, diffY * 0.35))
+                        self.controls.movement = 1
+                        self.controls.run = true
+                        self.controls.use = 0
+                    elseif pm_healerChannelTimer > 0 then
+                        pm_healerChannelTimer = math.max(0, pm_healerChannelTimer - dt)
+                        self.controls.movement = 0
+                        self.controls.sideMovement = 0
+                        self.controls.use = (pm_healerChannelTimer <= 0.25 and pm_healerHasSpell) and 1 or 0
+                    else
+                        if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
+                        if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
+                        self.controls.use = 0
+                    end
+                    return
                 elseif pm_isBacklineCaster then
-                    if pm_casterChannelTimer > 0 then
+                    if pm_retreatYaw then
+                        local curY = self.rotation:getYaw()
+                        local diffY = pm_retreatYaw - curY
+                        while diffY > math.pi do diffY = diffY - (2 * math.pi) end
+                        while diffY < -math.pi do diffY = diffY + (2 * math.pi) end
+                        self.controls.yawChange = math.max(-0.18, math.min(0.18, diffY * 0.35))
+                        self.controls.movement = 1
+                        self.controls.run = true
+                        self.controls.use = 0
+                        return
+                    elseif pm_casterChannelTimer > 0 then
                         pm_casterChannelTimer = math.max(0, pm_casterChannelTimer - dt)
                         self.controls.movement = 0
                         self.controls.sideMovement = 0
                         self.controls.use = (pm_casterChannelTimer <= 0.25) and 1 or 0
+                        return
                     else
                         if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
                         if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
                     end
                 elseif (self.controls.use or 0) == 0 then
+                    if pm_squadSprint then self.controls.run = true end
                     if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
                     if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
                 end
@@ -891,3 +957,4 @@ return {
         end,
     }
 }
+
