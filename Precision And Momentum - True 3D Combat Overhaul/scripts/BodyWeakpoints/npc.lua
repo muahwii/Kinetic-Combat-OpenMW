@@ -396,6 +396,7 @@ end
 local pm_npcBetaFlags = { masterModEnabled = true, enableLimbTrauma = true, enableSmartAI = true }
 local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local function onHit(attack)
+    if not attack or attack.successful == false then return end
     if pm_npcBetaFlags.masterModEnabled == false then return end
     if not attack.attacker or not types.Player.objectIsInstance(attack.attacker) then
         return

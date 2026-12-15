@@ -549,6 +549,11 @@ local function pm_isNGardeActivePlayer()
         or (core.contentFiles and (core.contentFiles.has("ngarde.omwscripts") or core.contentFiles.has("NGarde.omwscripts") or core.contentFiles.has("ngarde.esp") or core.contentFiles.has("NGarde.esp")))
 end
 
+local function pm_isPatientDefenseActivePlayer()
+    return (I and (I.PatientDefense ~= nil or I.patientdefense ~= nil))
+        or (core.contentFiles and (core.contentFiles.has("patientdefense.omwscripts") or core.contentFiles.has("PatientDefense.omwscripts")))
+end
+
 local function pm_tryTimedParry(attack)
     if pm_isNGardeActivePlayer() then return false end
     if not attack or not attack.attacker or not attack.damage or not attack.damage.health or attack.damage.health <= 0 then return false end
@@ -682,7 +687,8 @@ local function pm_applyFootworkExposure(attack)
     end
 end
 local function onHit(attack)
-    if attack and not attack.isWeaponCleave and attack.damage and attack.damage.health and attack.damage.health > 0 then bw_nativeRumble(math.min(1.0, 0.20 + attack.damage.health/60.0), math.min(1.0, 0.30 + attack.damage.health/50.0), 95) end
+    if not attack or attack.successful == false then return end
+    if not attack.isWeaponCleave and attack.damage and attack.damage.health and attack.damage.health > 0 then bw_nativeRumble(math.min(1.0, 0.20 + attack.damage.health/60.0), math.min(1.0, 0.30 + attack.damage.health/50.0), 95) end
     if attack and attack.isWeaponCleave then return end
     pm_tryTimedParry(attack)
     pm_applyIncomingKineticRulesAndCap(attack)
@@ -919,12 +925,25 @@ return {
         PM_ClearPlayerDents = function() pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 } end,
         PM_ReceiveTraumaSpell = function(data) local fat = types.Actor.stats.dynamic.fatigue(self); if fat then fat.current = math.max(0, fat.current - 16) end end,
         WeaponCleave_NpcSecondaryHit = function(data)
-            if data and data.damage and data.damage > 0 then bw_nativeRumble(0.35, 0.50, 90) end
             if not data or not data.damage or data.damage <= 0 then return end
             local health = types.Actor.stats.dynamic.health(self)
             local maxHp = math.max(1, (health and health.base) or 1)
             local hitCap = maxHp * 0.45
             local finalDmg = math.min(data.damage, hitCap)
+            if pm_isPatientDefenseActivePlayer() and I.Combat and I.Combat.onHit then
+                local ok = pcall(function()
+                    I.Combat.onHit({
+                        attacker = data.attacker,
+                        sourceType = I.Combat.ATTACK_SOURCE_TYPES.Melee,
+                        isWeaponCleave = true,
+                        strength = 1.0,
+                        successful = true,
+                        damage = { health = finalDmg },
+                    })
+                end)
+                if ok then return end
+            end
+            bw_nativeRumble(0.35, 0.50, 90)
             health.current = math.max(0, health.current - finalDmg)
         end,
         BodyWeakpoints_ApplyBurden = function(data)
