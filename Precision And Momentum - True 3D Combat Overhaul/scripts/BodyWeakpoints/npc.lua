@@ -1,15 +1,3 @@
-local pm_healerChannelTimer = 0
-local pm_healerSpellChecked = false
-local pm_healerHasSpell = false
-local pm_squadSprint = false
-local pm_retreatYaw = nil
-local pm_isRecoveringMana = false
-local pm_lastManaTick = -10
-local pm_casterSpellPicked = false
-local pm_isBacklineCaster = false
-local pm_casterChannelTimer = 0
-local pm_lastCasterVolley = -10
-local pm_isBacklineHealer = false
 local pm_npcBetaFlags = { masterModEnabled = true, enableLimbTrauma = true, enableSmartAI = true }
 local pm_traumaTimers = { weapon_arm = 0, shield_arm = 0, leg = 0, head = 0 }
 local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
@@ -17,10 +5,19 @@ local pm_prevHpTrack = nil
 local pm_hesitateTimer = 0
 local pm_squadMove = 0
 local pm_squadSide = 0
+local pm_squadSprint = false
+local pm_retreatYaw = nil
+local pm_isBacklineHealer = false
+local pm_isBacklineCaster = false
+local pm_isRecoveringMana = false
+local pm_healerChannelTimer = 0
+local pm_healerSpellChecked = false
+local pm_healerHasSpell = false
+local pm_casterChannelTimer = 0
+local pm_casterSpellPicked = false
 local pm_lastGroupHealTime = -10
-local pm_squadMove = 0
-local pm_squadSide = 0
-local pm_lastGroupHealTime = -10
+local pm_lastCasterVolley = -10
+local pm_lastManaTick = -10
 local self = require('openmw.self')
 local types = require('openmw.types')
 local util = require('openmw.util')
@@ -944,7 +941,21 @@ return {
         onInactive = clearHeadDebuff,
         onSave = function()
             clearHeadDebuff()
-            return {}
+            return {
+                zoneDents = pm_zoneDents,
+                traumaTimers = pm_traumaTimers,
+                isRecoveringMana = pm_isRecoveringMana,
+                hesitateTimer = pm_hesitateTimer,
+                betaFlags = pm_npcBetaFlags,
+            }
+        end,
+        onLoad = function(data)
+            if not data then return end
+            if data.zoneDents then pm_zoneDents = data.zoneDents end
+            if data.traumaTimers then pm_traumaTimers = data.traumaTimers end
+            if data.isRecoveringMana ~= nil then pm_isRecoveringMana = data.isRecoveringMana end
+            if data.hesitateTimer then pm_hesitateTimer = data.hesitateTimer end
+            if data.betaFlags then pm_npcBetaFlags = data.betaFlags end
         end,
     },
     eventHandlers = {
