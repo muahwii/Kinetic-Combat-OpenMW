@@ -1,3 +1,7 @@
+## v1.6.4
+- Added compatibility with Patient Defense so dodged attacks are skipped by body weakpoint, armor denting, and kinetic damage rules for both players and NPCs.
+- Routed secondary NPC cleave hits through OpenMW's standard hit pipeline when Patient Defense is active so manual dodges properly evade cleave swings.
+- Removed unused helper functions from the BodyWeakpoints scripts to keep the codebase lean.
 # Changelog - Precision And Momentum - True 3D Combat Overhaul (OpenMW)
 
 ## v1.6.0 - Dark & Darker Kinetic Systems, Spacing Physics & Full MCM Overhaul
