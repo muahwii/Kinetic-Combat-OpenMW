@@ -29,6 +29,7 @@ local okCam, camera = pcall(require, 'openmw.camera'); if not okCam then camera 
 local Actor, Weapon = types.Actor, types.Weapon
 local settings = storage.playerSection('SettingsWeaponCleave')
 local betaSettings = storage.playerSection('SettingsKineticBeta')
+local genSettings = storage.playerSection('SettingsBodyWeakpointsGeneral')
 local function getBeta(key, fallback)
     local v = betaSettings:get(key)
     if v == nil then return fallback end
@@ -103,23 +104,7 @@ local function pm_clearWeaponBurden()
         end
     end
 end
-local pm_lastBurdenPulse = 0
-local function pm_updateDrawnWeaponSpeed(now)
-    if (now - pm_lastBurdenPulse) < 1.1 then return end
-    pm_lastBurdenPulse = now
-    if genSettings:get('masterModEnabled') == false or pm_compat.externalSpeed or not getBeta('enableHandleStrikes', true) then return end
-    if Actor.getStance(self) ~= Actor.STANCE.Weapon then pm_clearWeaponBurden(); return end
-    local w = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
-    if not w or not w:isValid() or not Weapon.objectIsInstance(w) then return end
-    local wt = Weapon.record(w).weight or 0
-    if wt >= 18 then
-        local slow = math.min(15, math.max(4, math.floor((wt - 14) * 0.45)))
-        core.sendGlobalEvent('PM_SetWeaponBurden', { player = self, slowAmt = slow })
-    end
-end
-local function pm_checkPresetsAndMaintenance(now)
-    pm_updateDrawnWeaponSpeed(now)
-    pm_syncBetaFlagsToActors(now)
+local function pm_syncBetaFlagsToActors(now)
     if (now - pm_lastBetaSync) < 1.0 then return end
     pm_lastBetaSync = now
     local flags = {
@@ -149,56 +134,6 @@ local function pm_clearWeaponBurden()
         for _, sp in pairs(active) do
             if string.find(tostring(sp.name or ''), 'Drawn Weapon Weight', 1, true) then
                 pcall(function() active:remove(sp.activeSpellId or sp.id) end)
-            end
-        end
-    end
-end
-local pm_lastBurdenPulse = 0
-local function pm_updateDrawnWeaponSpeed(now)
-    if (now - pm_lastBurdenPulse) < 1.1 then return end
-    pm_lastBurdenPulse = now
-    if genSettings:get('masterModEnabled') == false or pm_compat.externalSpeed or not getBeta('enableHandleStrikes', true) then return end
-    if Actor.getStance(self) ~= Actor.STANCE.Weapon then pm_clearWeaponBurden(); return end
-    local w = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
-    if not w or not w:isValid() or not Weapon.objectIsInstance(w) then return end
-    local wt = Weapon.record(w).weight or 0
-    if wt >= 18 then
-        local slow = math.min(15, math.max(4, math.floor((wt - 14) * 0.45)))
-        core.sendGlobalEvent('PM_SetWeaponBurden', { player = self, slowAmt = slow })
-    end
-end
-local function pm_checkPresetsAndMaintenance(now)
-    pm_updateDrawnWeaponSpeed(now)
-    pm_syncBetaFlagsToActors(now)
-    pm_updateSlipAndEnemySwings(now)
-    if not getBeta('enableSlipCounter1H', true) and not getBeta('enableBladeClash', true) then return end
-    local w = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
-    local is1H = pm_isOneHandCleaveWeapon(w)
-    local strafing = (input.getBooleanActionValue and (input.getBooleanActionValue('MoveLeft') or input.getBooleanActionValue('MoveRight')))
-        or (math.abs(input.getAxisValue and input.getAxisValue('MoveLeftRight') or 0) > 0.35)
-
-    for _, act in ipairs(nearby.actors) do
-        if act.id ~= self.id and act:isValid() and not Actor.isDead(act) then
-            local dist = (act.position - self.position):length()
-            if dist <= 165 then
-                local attacking = animation.isPlaying(act, 'weapononehand')
-                    or animation.isPlaying(act, 'weapontwohand')
-                    or animation.isPlaying(act, 'weapontwowide')
-                    or animation.isPlaying(act, 'handtohand')
-                if attacking then
-                    if not pm_enemySwingTracker[act.id] then
-                        pm_enemySwingTracker[act.id] = now
-                    end
-                    if is1H and strafing and dist <= 135 and now >= pm_slipCooldownUntil and getBeta('enableSlipCounter1H', true) then
-                        pm_slipCounterUntil = now + 1.15
-                        pm_slipCooldownUntil = now + 2.40
-                        pm_sendKineticFX(self.position + util.vector3(0, 0, 90), 'slip_counter', false)
-                    end
-                else
-                    pm_enemySwingTracker[act.id] = nil
-                end
-            else
-                pm_enemySwingTracker[act.id] = nil
             end
         end
     end
@@ -390,11 +325,13 @@ local function getWeaponCooldownMult(weapon)
     if wt == Weapon.TYPE.SpearTwoWide then
         classMult = 0.55
     elseif wt == Weapon.TYPE.BluntTwoWide then
-        classMult = 0.82
+        classMult = 0.80
     elseif wt == Weapon.TYPE.LongBladeTwoHand then
-        classMult = 0.90
+        classMult = 0.86
+    elseif wt == Weapon.TYPE.AxeTwoHand then
+        classMult = 0.94
     elseif wt == Weapon.TYPE.BluntTwoClose then
-        classMult = 1.10
+        classMult = 1.12
     end
     return classMult * attrMult * heavyMult
 end
@@ -405,12 +342,16 @@ local function getWeaponClassDecayOffset(weapon)
     local rec = Weapon.record(weapon)
     if not rec then return 0.0 end
     local wt = rec.type
-    if wt == Weapon.TYPE.BluntTwoWide or wt == Weapon.TYPE.BluntTwoClose then
+    if wt == Weapon.TYPE.BluntTwoClose then
         return -0.22
+    elseif wt == Weapon.TYPE.BluntTwoWide then
+        return -0.18
     elseif wt == Weapon.TYPE.SpearTwoWide then
         return -0.15
+    elseif wt == Weapon.TYPE.AxeTwoHand then
+        return 0.04
     elseif wt == Weapon.TYPE.LongBladeTwoHand then
-        return 0.08
+        return 0.10
     end
     return 0.0
 end
@@ -580,10 +521,15 @@ local function pm_triggerHandSting(weapon, isWallHit)
             I.OpenMWNative.setOverlayBanner("IMPACT SHOCK! Blade jarred on stone", 950)
         end
     else
+        local whiffPitch = math.max(0.68, 0.96 - (wf * 0.22))
+        pcall(core.sound.playSound3d, 'SwishL', self, { volume = math.min(1.0, 0.65 + wf * 0.35), pitch = whiffPitch })
+        if formFactor < 0.75 then
+            pcall(core.sound.playSound3d, 'Body Fall Medium', self, { volume = 0.32 * (1.0 - formFactor), pitch = 0.82 })
+        end
         pm_nativeRumble(0.25 * shockMag, 0.35 * shockMag, 90)
         pm_stingTimer = 0.16; pm_stingDuration = 0.16
         pm_stingPitch = 0.032 * shockMag
-        pm_stingRoll  = 0.0
+        pm_stingRoll  = ((math.random() < 0.5) and -1 or 1) * 0.015 * shockMag
     end
 end
 
@@ -621,18 +567,48 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local hy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
     local hz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
 
+    local fullHeight = hz * 2.0
+    local targetMidZ = actor.position.z + math.max(18.0, hz)
+    local pivotZ = myPos.z + 92.0
+    local dz = targetMidZ - pivotZ
+    local dist3D = math.sqrt((centerDist * centerDist) + (dz * dz))
+
     local bodyRadius = math.min(54.0, math.max(hx, hy) * 0.65)
-    local surfaceDist = math.max(1.0, centerDist - bodyRadius)
+    local surfaceDist = math.max(1.0, dist3D - bodyRadius)
     if surfaceDist > maxRange then return nil end
 
-    local fullHeight = hz * 2.0
-    local minZ = actor.position.z - 22.0
-    local maxZ = actor.position.z + math.max(42.0, fullHeight) + 24.0
-    local bladeZ = (myPos.z + 96.0) - (math.sin(aimPitch or 0.0) * centerDist)
+    local isChop = activeSwing and (activeSwing.attackType == 'chop')
+    local zPadBottom = isChop and 34.0 or 22.0
+    local zPadTop = isChop and 36.0 or 24.0
+    local minZ = actor.position.z - zPadBottom
+    local maxZ = actor.position.z + math.max(42.0, fullHeight) + zPadTop
+    local bladeZ = pivotZ - (math.sin(aimPitch or 0.0) * centerDist)
 
     if bladeZ < minZ or bladeZ > maxZ then
         return nil
     end
+
+    -- Cached world-geometry line-of-sight check (once per actor per swing): never cleave through floors/walls
+    local losOk = true
+    if activeSwing then
+        activeSwing.losCache = activeSwing.losCache or {}
+        local cached = activeSwing.losCache[actor.id]
+        if cached ~= nil then
+            losOk = cached
+        else
+            local rayStart = util.vector3(myPos.x, myPos.y, pivotZ)
+            local rayEnd = util.vector3(actor.position.x, actor.position.y, targetMidZ)
+            local okRay, ray = pcall(nearby.castRay, rayStart, rayEnd, { ignore = { self, actor } })
+            if okRay and ray and ray.hit and pm_isSolidObstacle(ray.hitObject) then
+                losOk = false
+            end
+            activeSwing.losCache[actor.id] = losOk
+        end
+    end
+    if not losOk then
+        return nil
+    end
+
     return surfaceDist, dx, dy
 end
 local function pm_checkWallStrike(swing)
@@ -653,10 +629,6 @@ local function pm_checkWallStrike(swing)
 end
 local function finishSwing()
     if activeSwing and not activeSwing.hasFirstTarget then pm_momentumStacks = 0 end
-    pm_checkPresetsAndMaintenance(now)
-    pm_updateDrawnWeaponSpeed(now)
-    pm_syncBetaFlagsToActors(now)
-    pm_updateSlipAndEnemySwings(now)
     if not activeSwing then return end
     if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
         activeSwing.wallHit = true
@@ -822,6 +794,63 @@ local function onShieldBlocked()
             slowPerStack = slowPerStack,
         })
     end
+end
+
+local pm_lastSlipScan = 0
+local function pm_updateSlipAndEnemySwings(now)
+    if (now - pm_lastSlipScan) < 0.065 then return end
+    pm_lastSlipScan = now
+    if not getBeta('enableSlipCounter1H', true) and not getBeta('enableBladeClash', true) then return end
+    local w = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
+    local is1H = pm_isOneHandCleaveWeapon(w)
+    local strafing = math.abs((self.controls and self.controls.sideMovement) or 0) > 0.25
+
+    for _, act in ipairs(nearby.actors) do
+        if act.id ~= self.id and act:isValid() and not Actor.isDead(act) then
+            local dist = (act.position - self.position):length()
+            if dist <= 165 then
+                local attacking = animation.isPlaying(act, 'weapononehand')
+                    or animation.isPlaying(act, 'weapontwohand')
+                    or animation.isPlaying(act, 'weapontwowide')
+                    or animation.isPlaying(act, 'handtohand')
+                if attacking then
+                    if not pm_enemySwingTracker[act.id] then
+                        pm_enemySwingTracker[act.id] = now
+                    end
+                    if is1H and strafing and dist <= 135 and now >= pm_slipCooldownUntil and getBeta('enableSlipCounter1H', true) then
+                        pm_slipCounterUntil = now + 1.15
+                        pm_slipCooldownUntil = now + 2.40
+                        pm_sendKineticFX(self.position + util.vector3(0, 0, 90), 'slip_counter', false)
+                    end
+                else
+                    pm_enemySwingTracker[act.id] = nil
+                end
+            else
+                pm_enemySwingTracker[act.id] = nil
+            end
+        end
+    end
+end
+
+local pm_lastBurdenPulse = 0
+local function pm_updateDrawnWeaponSpeed(now)
+    if (now - pm_lastBurdenPulse) < 1.1 then return end
+    pm_lastBurdenPulse = now
+    if genSettings:get('masterModEnabled') == false or (pm_compat and pm_compat.externalSpeed) or not getBeta('enableHandleStrikes', true) then return end
+    if Actor.getStance(self) ~= Actor.STANCE.Weapon then pm_clearWeaponBurden(); return end
+    local w = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
+    if not w or not w:isValid() or not Weapon.objectIsInstance(w) then return end
+    local wt = Weapon.record(w).weight or 0
+    if wt >= 18 then
+        local slow = math.min(15, math.max(4, math.floor((wt - 14) * 0.45)))
+        core.sendGlobalEvent('PM_SetWeaponBurden', { player = self, slowAmt = slow })
+    end
+end
+
+local function pm_checkPresetsAndMaintenance(now)
+    pm_updateDrawnWeaponSpeed(now)
+    pm_syncBetaFlagsToActors(now)
+    pm_updateSlipAndEnemySwings(now)
 end
 
 local function onUpdate(dt)
@@ -995,28 +1024,41 @@ local function onUpdate(dt)
             pm_stingPitch = -0.018 * math.max(0.0, getSetting('impactRecoilScale', 1.0))
             pm_stingRoll  = 0.0
         end
-        -- 1. Crossed Swings (Active Blade Clash)
-        if isFirstTargetOfSwing and getBeta('enableBladeClash', true) and pm_enemySwingTracker[entry.actor.id] then
+        -- 1. Crossed Swings (Active Blade Clash with 2.2s cooldown & cut-through on win)
+        local nowClash = core.getSimulationTime()
+        if isFirstTargetOfSwing and getBeta('enableBladeClash', true) and pm_enemySwingTracker[entry.actor.id] and (nowClash - (pm_lastClashTime or -10)) >= 1.5 then
+            pm_lastClashTime = nowClash
             local clashPos = (self.position + entry.actor.position) * 0.5 + util.vector3(0, 0, 96)
-            local myPoise = (Actor.stats.attributes.strength(self).modified * 0.6) + (pm_momentumStacks * 14) + ((activeSwing.charge or 0.5) * 25)
+            local wfClash = getWeightFactor(activeSwing.weapon)
+            local wRecClash = (activeSwing.weapon and activeSwing.weapon:isValid() and Weapon.objectIsInstance(activeSwing.weapon)) and Weapon.record(activeSwing.weapon) or nil
+            local wtClash = wRecClash and wRecClash.type or nil
+            local isBluntOrAxe = (wtClash == Weapon.TYPE.BluntOneHand or wtClash == Weapon.TYPE.BluntTwoClose or wtClash == Weapon.TYPE.BluntTwoWide or wtClash == Weapon.TYPE.AxeOneHand or wtClash == Weapon.TYPE.AxeTwoHand)
+            local wepPoiseBonus = (8 + wfClash * 10) + (isBluntOrAxe and 4 or 0)
+            local myPoise = (Actor.stats.attributes.strength(self).modified * 0.6) + (pm_momentumStacks * 14) + ((activeSwing.charge or 0.5) * 25) + wepPoiseBonus
             local foeStr = (Actor.stats and Actor.stats.attributes and Actor.stats.attributes.strength(entry.actor).modified) or 50
-            local foePoise = foeStr * 0.65
+            local foePoise = foeStr * 0.62
             pm_sendKineticFX(clashPos, 'clash', true)
             pm_nativeRumble(0.85, 0.90, 140)
             local wonClash = myPoise >= foePoise
+            local clashFatDrain = wonClash and (isBluntOrAxe and 24 or 20) or (isBluntOrAxe and 14 or 10)
+            local clashChipDmg = wonClash and math.max(5, math.floor((activeSwing.currentDamage or 10) * 0.50)) or 0
             entry.actor:sendEvent('PM_BladeClashResult', {
                 attacker = self,
                 wonByPlayer = wonClash,
-                pushDist = wonClash and 42 or 20,
+                pushDist = wonClash and 46 or 20,
+                fatigueDrain = clashFatDrain,
+                chipDmg = clashChipDmg,
             })
             if wonClash then
-                riposteExpiresAt = core.getSimulationTime() + 1.25
+                riposteExpiresAt = nowClash + 1.25
                 if getBeta('enableMomentumPoise', true) then pm_momentumStacks = math.min(4, pm_momentumStacks + 1) end
+                -- Cut straight through on a won clash so sword sweeps still cleave crowds
+                activeSwing.currentDamage = (activeSwing.currentDamage or 10) * 0.68
             else
-                                pm_stingTimer = 0.14; pm_stingDuration = 0.14; pm_stingPitch = -0.025; pm_stingRoll = 0.015
+                pm_stingTimer = 0.14; pm_stingDuration = 0.14; pm_stingPitch = -0.025; pm_stingRoll = 0.015
+                finishSwing()
+                return
             end
-            finishSwing()
-            return
         end
 
         -- 2. Point-Blank Handle Strike & Shove on long weapons

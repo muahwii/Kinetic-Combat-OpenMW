@@ -304,10 +304,19 @@ local function pm_pushActorAway(fromActor, dist)
     end
 end
 
+local function pm_broadcastAllyShock(shockPos)
+    for _, act in ipairs(nearby.actors) do
+        if act.id ~= self.id and act:isValid() and not Actor.isDead(act) and (act.position - shockPos):length() <= 260 then
+            act:sendEvent('PM_AllyShock', { pos = shockPos })
+        end
+    end
+end
+
 local function pm_applyPoiseDamage(amount, attacker, impactPos)
     local now = core.getSimulationTime()
     local ar = estimateActorArmorRating()
-    local str = (Actor.stats and Actor.stats.attributes and Actor.stats.attributes.strength(self).modified) or 45
+    local okStr, strStat = pcall(function() return Actor.stats.attributes.strength(self) end)
+    local str = (okStr and strStat and strStat.modified) or 45
     pm_poiseMax = math.max(30, 35 + (ar * 0.75) + (str * 0.35))
     if (now - pm_lastPoiseHitTime) > 3.2 then
         pm_poiseCur = pm_poiseMax
@@ -325,14 +334,6 @@ local function pm_applyPoiseDamage(amount, attacker, impactPos)
         return true
     end
     return false
-end
-
-local function pm_broadcastAllyShock(shockPos)
-    for _, act in ipairs(nearby.actors) do
-        if act.id ~= self.id and act:isValid() and not Actor.isDead(act) and (act.position - shockPos):length() <= 260 then
-            act:sendEvent('PM_AllyShock', { pos = shockPos })
-        end
-    end
 end
 
 local function pm_checkWindUpInterrupt(attacker, dmgVal, impactPos)
@@ -395,7 +396,7 @@ Combat.addOnHitHandler(function(attack)
         return
     end
 
-    local remainingDmg = (attack.damage and attack.damage.health) or 0; if remainingDmg <= 0 and attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon) and Weapon.record(attack.weapon).type == Weapon.TYPE.BluntOneHand then remainingDmg = 3 end
+    local remainingDmg = (attack.damage and attack.damage.health) or 0
     if pm_isNGardeActive() then
         if remainingDmg <= 0 then return end
     end
@@ -413,36 +414,50 @@ Combat.addOnHitHandler(function(attack)
         local yawS = self.rotation:getYaw()
         local faceDot = (math.sin(yawS) * (dxS / dS)) + (math.cos(yawS) * (dyS / dS))
         local atkPitch = (attack.attacker and attack.attacker.rotation) and attack.attacker.rotation:getPitch() or 0
-        local isOverheadTopRim = (attack.type == Combat.ATTACK_TYPE.Chop) or (atkPitch < -0.15) or (((attack.attacker.position.z or 0) - (self.position.z or 0)) >= 16)
+        local zDeltaBlk = ((attack.attacker.position.z or 0) - (self.position.z or 0))
+        local isJumpHeadshot = (zDeltaBlk >= 16) or (atkPitch < -0.24)
+        local isOverheadTopRim = (attack.type == (Combat and Combat.ATTACK_TYPE and Combat.ATTACK_TYPE.Chop)) or (atkPitch < -0.15) or isJumpHeadshot
         local isLowLegSnipe = (atkPitch > 0.16) or (((self.position.z or 0) - (attack.attacker.position.z or 0)) >= 18)
-        local isRimSkim = (faceDot >= 0.18 and faceDot <= 0.56) or isOverheadTopRim or isLowLegSnipe
+        local isRimSkim = (faceDot >= 0.12 and faceDot <= 0.64) or isOverheadTopRim or isLowLegSnipe
 
         local wRec = (attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon)) and Weapon.record(attack.weapon) or nil
         local wtBlk = wRec and wRec.type or nil
         local isTwoHandBlk = pm_isLong2HType(wtBlk)
+        local isBluntBlk = (wtBlk == Weapon.TYPE.BluntOneHand or wtBlk == Weapon.TYPE.BluntTwoClose or wtBlk == Weapon.TYPE.BluntTwoWide)
         local baseChip = (wRec and (wRec.slashMaxDamage or wRec.chopMaxDamage or wRec.thrustMaxDamage)) or 12
 
-        if isRimSkim and (betaFlags.enableShieldRimSkim ~= false) then
+        if isJumpHeadshot and (betaFlags.enableShieldRimSkim ~= false) then
+            -- Clean jump-slash / high-angle strike over the shield's top rim straight onto the head
+            pm_fx(self.position + util.vector3(0, 0, 114), 'headshot', true)
+            remainingDmg = math.max(5, math.floor(baseChip * 1.15))
+            pm_applyPoiseDamage(24, attack.attacker, self.position + util.vector3(0, 0, 114))
+        elseif isLowLegSnipe and (betaFlags.enableShieldRimSkim ~= false) then
+            -- Clean slash or thrust at exposed legs beneath the bottom shield rim
+            pm_fx(self.position + util.vector3(0, 0, 28), 'shield_skim', false)
+            remainingDmg = math.max(3, math.floor(baseChip * 0.68))
+            pm_applyPoiseDamage(18, attack.attacker, self.position + util.vector3(0, 0, 28))
+        elseif isRimSkim and (betaFlags.enableShieldRimSkim ~= false) then
             -- Dark & Darker style top-rim overhead bypass / side rim skim: 50% base minus Block skill scaling
-            local defBlock = (Actor.stats and Actor.stats.skills and Actor.stats.skills.block(self).modified) or 20
-            local rimFrac = isOverheadTopRim and math.max(0.15, 0.50 - (defBlock * 0.003)) or 0.42
+            local okBlk, blkStat = pcall(function() return types.NPC.stats.skills.block(self) end); local defBlock = (okBlk and blkStat and blkStat.modified) or 20
+            local rimFrac = isOverheadTopRim and math.max(0.18, 0.52 - (defBlock * 0.003)) or 0.45
             pm_fx(self.position + util.vector3(0, 0, isOverheadTopRim and 106 or 88), 'shield_skim', false)
             remainingDmg = math.max(3, math.floor(baseChip * rimFrac))
             pm_applyPoiseDamage(isOverheadTopRim and 18 or 14, attack.attacker, self.position + util.vector3(0, 0, 96))
         else
             local fatBlk = Actor.stats.dynamic.fatigue(self)
             local fatRatio = (fatBlk and fatBlk.base > 0) and (fatBlk.current / fatBlk.base) or 1.0
-            local holdChance = (isTwoHandBlk and 0.30 or 0.45) * math.max(0.25, fatRatio)
+            local baseHold = isTwoHandBlk and 0.24 or (isBluntBlk and 0.28 or 0.31)
+            local holdChance = baseHold * math.max(0.25, fatRatio)
             if (nowBlk - pm_lastShieldBlockTime) >= 2.5 and math.random() <= holdChance then
                 pm_lastShieldBlockTime = nowBlk
                 blocked = true
                 pm_fx(self.position + util.vector3(0, 0, 88), 'plate', false)
-                if fatBlk then fatBlk.current = math.max(0, fatBlk.current - (isTwoHandBlk and 24 or 12)) end
+                if fatBlk then fatBlk.current = math.max(0, fatBlk.current - (isTwoHandBlk and 26 or (isBluntBlk and 18 or 14))) end
             else
-                -- Guard-Crush: heavy blow breaks through block stability
-                local chipMult = isTwoHandBlk and 0.50 or 0.38
+                -- Guard-Crush: heavy or blunt blow breaks through block stability
+                local chipMult = isTwoHandBlk and 0.52 or (isBluntBlk and 0.45 or 0.40)
                 remainingDmg = math.max(isTwoHandBlk and 7 or 4, math.floor(baseChip * chipMult))
-                pm_applyPoiseDamage(isTwoHandBlk and 26 or 16, attack.attacker, self.position + util.vector3(0, 0, 88))
+                pm_applyPoiseDamage(isTwoHandBlk and 26 or (isBluntBlk and 20 or 16), attack.attacker, self.position + util.vector3(0, 0, 88))
             end
         end
     elseif remainingDmg <= 0 and hasShield() then
@@ -520,9 +535,9 @@ Combat.addOnHitHandler(function(attack)
         end
                 if attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon) then
             local wtDir = Weapon.record(attack.weapon).type
-            if attack.type == Combat.ATTACK_TYPE.Thrust and (wtDir == Weapon.TYPE.SpearTwoWide or wtDir == Weapon.TYPE.ShortBladeOneHand) then
+            if attack.type == (Combat and Combat.ATTACK_TYPE and Combat.ATTACK_TYPE.Thrust) and (wtDir == Weapon.TYPE.SpearTwoWide or wtDir == Weapon.TYPE.ShortBladeOneHand) then
                 remainingDmg = math.max(1, math.floor(remainingDmg * 1.15 + 0.5))
-            elseif attack.type == Combat.ATTACK_TYPE.Chop and (wtDir == Weapon.TYPE.AxeOneHand or wtDir == Weapon.TYPE.AxeTwoHand
+            elseif attack.type == (Combat and Combat.ATTACK_TYPE and Combat.ATTACK_TYPE.Chop) and (wtDir == Weapon.TYPE.AxeOneHand or wtDir == Weapon.TYPE.AxeTwoHand
                 or wtDir == Weapon.TYPE.BluntOneHand or wtDir == Weapon.TYPE.BluntTwoClose or wtDir == Weapon.TYPE.BluntTwoWide) then
                 remainingDmg = math.max(1, math.floor(remainingDmg * 1.15 + 0.5))
                 fatigueBonus = fatigueBonus + 12
@@ -533,8 +548,9 @@ Combat.addOnHitHandler(function(attack)
             remainingDmg = math.max(1, math.floor(remainingDmg * 1.12 + 0.5))
             fatigueBonus = fatigueBonus + 10
         elseif dzElev <= -22.0 then
-            local atkFat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(attack.attacker)
-            if atkFat then atkFat.current = math.max(0, atkFat.current - 5) end
+            if attack.attacker and attack.attacker:isValid() then
+                attack.attacker:sendEvent('WeaponCleave_Parried', { fatigueDrain = 5 })
+            end
         end
         local hitPos3D = self.position + util.vector3(0, 0, 90)
         if targetAr >= 35 then
@@ -646,7 +662,15 @@ return {
             pcall(animation.playBlended, self, 'hit1', { loops = 0, priority = animation.PRIORITY.Hit })
             pm_pushActorAway(data.attacker, data.pushDist or 32)
             local fat = Actor.stats.dynamic.fatigue(self)
-            if fat then fat.current = math.max(0, fat.current - (data.wonByPlayer and 28 or 12)) end
+            local drain = data.fatigueDrain or (data.wonByPlayer and 28 or 12)
+            if fat then fat.current = math.max(0, fat.current - drain) end
+            if (data.chipDmg or 0) > 0 then
+                local hp = Actor.stats.dynamic.health(self)
+                if hp then hp.current = math.max(1, hp.current - data.chipDmg) end
+            end
+            if data.wonByPlayer then
+                pm_applyPoiseDamage(24, data.attacker, self.position + util.vector3(0, 0, 96))
+            end
         end,
         PM_HandleShove = function(data)
             if Actor.isDead(self) or not data then return end

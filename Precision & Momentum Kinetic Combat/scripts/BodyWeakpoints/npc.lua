@@ -394,12 +394,45 @@ local function onHit(attack)
     if not attack.attacker or not types.Player.objectIsInstance(attack.attacker) then
         return
     end
-    if not attack.damage or not attack.damage.health or attack.damage.health <= 0 then
+    if not attack.damage then
         return
     end
 
     pm_applyNpcFootworkExposure(attack)
     local zone, subZone = resolveBodyZone(attack)
+
+    -- Exposed-Leg & Jump-Slash Top-of-Head Shield Bypass (for ranged arrows/bolts, slashes, and stabs)
+    if (attack.damage.health or 0) <= 0 then
+        local eqSh = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+        local hasSh = eqSh and eqSh:isValid() and types.Armor.objectIsInstance(eqSh) and (types.Armor.record(eqSh).type == types.Armor.TYPE.Shield)
+        if hasSh then
+            local atkPitch = (attack.attacker and attack.attacker.rotation) and attack.attacker.rotation:getPitch() or 0
+            local zDiff = ((attack.attacker and attack.attacker.position and attack.attacker.position.z) or 0) - (self.position.z or 0)
+            local hitExposedLegs = (zone == 'legs') or (atkPitch > 0.18)
+            local hitJumpHead = (zone == 'head') and (zDiff >= 16 or atkPitch < -0.22)
+            if hitExposedLegs or hitJumpHead then
+                local baseRestore = 10
+                if attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
+                    local wRec = types.Weapon.record(attack.weapon)
+                    if wRec then
+                        baseRestore = math.max(5, math.floor(((wRec.slashMaxDamage or 10) + (wRec.chopMaxDamage or 10) + (wRec.thrustMaxDamage or 10)) / 3.5))
+                    end
+                end
+                attack.damage.health = baseRestore
+                if hitExposedLegs then
+                    zone = 'legs'
+                    subZone = 'legs'
+                else
+                    zone = 'head'
+                    subZone = 'head'
+                end
+            else
+                return
+            end
+        else
+            return
+        end
+    end
 
     if headLockoutSwings > 0 then
         headLockoutSwings = headLockoutSwings - 1
@@ -465,8 +498,7 @@ local function onHit(attack)
         local hsMult = 1.0 + (0.45 * (1.0 - helmRed))
         attack.damage.health = math.max(1.0, (attack.damage.health or 1.0) * hsMult)
     end
-            if penFrac > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
-    end
+    if penFrac > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
@@ -476,6 +508,13 @@ local function onHit(attack)
     end
 
     local chance = PROC_CHANCE[zone] or 0
+    if zone == 'arm' then
+        chance = (subZone == 'rightarm') and 34 or 22
+        local fatArm = types.Actor.stats.dynamic.fatigue(self)
+        if fatArm and fatArm.base > 0 and (fatArm.current / fatArm.base) < 0.35 then
+            chance = chance + 16
+        end
+    end
     if not canTriggerWeakpointProc() or math.random(1, 100) > chance then
         if zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
             notifyPlayer(attack, 'Enemy Head Hit!')

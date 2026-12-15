@@ -7,9 +7,27 @@ local core = require('openmw.core')
 local L = core.l10n('PrecisionAndMomentum')
 local ui = require('openmw.ui')
 local ambient = require('openmw.ambient')
+local camera = require('openmw.camera')
 local storage = require('openmw.storage')
 local I = require('openmw.interfaces')
 local function bw_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end
+local bw_glancePitch, bw_glanceRoll = 0, 0
+local function bw_playGlanceFeedback(zone, isArmorBlock)
+    local snd = isArmorBlock and 'Armor Hit Heavy' or 'Armor Hit Medium'
+    local pitch = (zone == 'head') and 1.30 or ((zone == 'arm') and 1.12 or 0.94)
+    local vol = isArmorBlock and 0.85 or 0.55
+    pcall(function() ambient.playSound(snd, { volume = vol, pitch = pitch }) end)
+    if isArmorBlock then
+        bw_nativeRumble(0.35, 0.35, 70)
+        local dir = (math.random(0, 1) == 0) and -1 or 1
+        bw_glancePitch = (zone == 'head') and -0.018 or -0.010
+        bw_glanceRoll = ((zone == 'head') and 0.024 or 0.014) * dir
+        if camera and camera.setExtraPitch and camera.setExtraRoll then
+            camera.setExtraPitch(bw_glancePitch)
+            camera.setExtraRoll(bw_glanceRoll)
+        end
+    end
+end
 
 local secGeneral = storage.playerSection('SettingsBodyWeakpointsGeneral')
 local secProcs   = storage.playerSection('SettingsBodyWeakpointsProcs')
@@ -730,7 +748,7 @@ local function onHit(attack)
             core.sendGlobalEvent('PM_KineticFX', { pos = self.position + util.vector3(0, 0, 86), fxType = 'shield_skim', sparks = true, hitstop = false })
         end
     end
-    if penFracP > 0 then arMitigation = arMitigation * (1.0 - penFracP) end
+    if (penFracP or 0) > 0 then arMitigation = arMitigation * (1.0 - penFracP) end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
@@ -744,25 +762,14 @@ local function onHit(attack)
         return
     end
 
-    if not canTriggerWeakpointProc() or not rollProcSuccess(zone) then
-        if zone == 'head' then
-            bw_showMessage(L('head_glanced'))
-        elseif zone == 'arm' then
-            bw_showMessage(L('arm_hit'))
-        elseif zone == 'legs' then
-            bw_showMessage(L('leg_hit'))
-        end
+    local procOk = (zone == 'head') and (math.random(1, 100) <= 38) or rollProcSuccess(zone)
+    if not canTriggerWeakpointProc() or not procOk then
+        bw_playGlanceFeedback(zone, false)
         return
     end
 
     if rollSlotArmorBlock(zone, slotAR) then
-        if zone == 'head' then
-            bw_showMessage(L('head_deflected'))
-        elseif zone == 'arm' then
-            bw_showMessage(L('arm_prevented'))
-        elseif zone == 'legs' then
-            bw_showMessage(L('leg_absorbed'))
-        end
+        bw_playGlanceFeedback(zone, true)
         return
     end
 
@@ -772,7 +779,7 @@ local function onHit(attack)
         if tryDisarm() then
             bw_showMessage(L('arm_disarmed'))
         else
-            bw_showMessage(L('arm_hit'))
+            bw_playGlanceFeedback('arm', false)
         end
     elseif zone == 'head' then
         applyHeadDebuff(nil, false)
@@ -834,6 +841,13 @@ return {
         end,
 
         onUpdate = function(dt)
+            if (bw_glancePitch ~= 0 or bw_glanceRoll ~= 0) and camera and camera.setExtraPitch and camera.setExtraRoll then
+                local decay = math.max(0, 1 - (math.max(0, dt or 0) * 16))
+                bw_glancePitch = (math.abs(bw_glancePitch * decay) < 0.0005) and 0 or (bw_glancePitch * decay)
+                bw_glanceRoll = (math.abs(bw_glanceRoll * decay) < 0.0005) and 0 or (bw_glanceRoll * decay)
+                camera.setExtraPitch(bw_glancePitch)
+                camera.setExtraRoll(bw_glanceRoll)
+            end
             onParryFrameUpdate()
             if headDebuffTimer > 0 then
                 headDebuffTimer = headDebuffTimer - math.max(0, dt or 0)
