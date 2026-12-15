@@ -706,6 +706,64 @@ local function pm_updateSquadTactics()
         end
         isCasterRole = (not isHealerRole) and (clsLower == 'mage' or clsLower == 'sorcerer' or clsLower == 'warlock' or clsLower == 'witch' or clsLower == 'necromancer' or clsLower == 'enchanter' or clsLower == 'witchhunter')
     end
+    local pDist = math.sqrt(pDistSq)
+    local myAngle = math.atan2(sp.x - pp.x, sp.y - pp.y)
+    local leftCrowded, rightCrowded, frontBlocked = false, false, false
+    local injuredAllies = {}
+    local livingAllies = 0
+    local hasAlliedBackline = (isHealerRole or isCasterRole)
+    local backlineThreatened = false
+    local nearestFrontAllyPos = nil
+    local nearestFrontDistSq = 9999999
+
+    for _, ally in ipairs(allActors) do
+        if ally.id ~= self.id and ally.id ~= playerObj.id and ally:isValid() and not types.Actor.isDead(ally) then
+            local ap = ally.position
+            local adx, ady = ap.x - sp.x, ap.y - sp.y
+            local allyDistToMeSq = adx * adx + ady * ady
+            if allyDistToMeSq <= 202500 then
+                livingAllies = livingAllies + 1
+                local allyIsBackline = false
+                if types.NPC.objectIsInstance(ally) then
+                    local aRec = types.NPC.record(ally)
+                    local aCls = string.lower((aRec and aRec.class) or '')
+                    if string.find(aCls, 'healer', 1, true) ~= nil or aCls == 'priest' or aCls == 'monk' or aCls == 'pilgrim' or aCls == 'savant' or aCls == 'cleric' or aCls == 'mage' or aCls == 'sorcerer' or aCls == 'warlock' or aCls == 'witch' or aCls == 'necromancer' or aCls == 'enchanter' then
+                        allyIsBackline = true
+                        hasAlliedBackline = true
+                    end
+                end
+                local allyToPlayerSq = (ap.x - pp.x)^2 + (ap.y - pp.y)^2
+                if allyIsBackline and allyToPlayerSq < 67600 then
+                    backlineThreatened = true
+                end
+                if not allyIsBackline and allyDistToMeSq < nearestFrontDistSq then
+                    nearestFrontDistSq = allyDistToMeSq
+                    nearestFrontAllyPos = ap
+                end
+                local aHp = types.Actor.stats.dynamic.health(ally)
+                if aHp and aHp.base > 0 and (aHp.current / aHp.base) < 0.88 then
+                    injuredAllies[#injuredAllies + 1] = ally
+                end
+                local allyAngle = math.atan2(ap.x - pp.x, ap.y - pp.y)
+                local diff = allyAngle - myAngle
+                while diff > math.pi do diff = diff - (2 * math.pi) end
+                while diff < -math.pi do diff = diff + (2 * math.pi) end
+                if math.abs(diff) < 0.55 then
+                    if allyToPlayerSq < pDistSq then frontBlocked = true end
+                    if diff > 0 then rightCrowded = true else leftCrowded = true end
+                end
+            end
+        end
+    end
+
+    local myHp = types.Actor.stats.dynamic.health(self)
+    if myHp and myHp.base > 0 and (myHp.current / myHp.base) < 0.88 then
+        injuredAllies[#injuredAllies + 1] = self.object
+    end
+
+    local mag = types.Actor.stats.dynamic.magicka(self)
+    local hasMana = mag and (mag.current >= 15)
+
 
     if isHealerRole then
         pm_isBacklineHealer = true
