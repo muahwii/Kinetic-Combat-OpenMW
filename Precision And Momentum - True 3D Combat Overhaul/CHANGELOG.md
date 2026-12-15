@@ -1,4 +1,4 @@
-# Changelog - Precision and Momentum: Kinetic Combat
+# Changelog - Precision And Momentum - True 3D Combat Overhaul (OpenMW)
 
 ## v1.6.0 - Dark & Darker Kinetic Systems, Spacing Physics & Full MCM Overhaul
 - **Crossed Swings (Active Blade Clashes):** Simultaneous opposing melee swings clash mid-arc with directional sparks, metallic ring audio, and mutual recoil.
@@ -10,7 +10,7 @@
 - **Smarter Spacing/Falter AI & Ally-Safe Cleaves:** NPCs manage weapon reach spacing, falter on poise breaks, react to spell knockback, and friendly companions/guards are protected from accidental secondary cleave arcs.
 - **Hit-Reaction Sparks, Impact Foley & 25ms Micro-Hitstop:** Layered directional impact sparks, metallic/flesh audio, and optional micro-hitstop on heavy impacts.
 - **Full MCM Settings Coverage (Options -> Scripts -> Precision & Momentum):** Exposed all 47 kinetic, armor, concussion, rate-limiting, footwork, and one-click reset controls with tooltip descriptions and preset scaling.
-# Changelog - Precision and Momentum: Kinetic Combat
+# Changelog - Precision And Momentum - True 3D Combat Overhaul (OpenMW)
 
 ## v1.5.0 - Kinetic Physics, 3D Impact Localization & Footwork Update
 - **Exact 3D Ray-to-Mesh & Ray-AABB Surface Impact Localization:** Melee and ranged hits resolve exact 3D surface impact points on both players and enemies, eliminating arbitrary zone rolls and evaluating individual Left vs. Right Pauldron and Gauntlet armor independently.

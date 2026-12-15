@@ -1,8 +1,8 @@
-# Precision and Momentum: Kinetic Combat (v1.6.0)
+# Precision And Momentum - True 3D Combat Overhaul (OpenMW) (v1.6.0)
 
 **Dark & Darker-inspired physical melee overhaul for OpenMW 0.49, 0.50, and 0.51+.**
 
-Precision and Momentum replaces Morrowind's static point-and-click combat with deliberate, weighty melee physics where weapon reach, spacing, footwork, and armor pieces actually matter—while keeping your Morrowind skills, fatigue, and RPG progression at the center of every fight.
+Precision and Momentum replaces Morrowind's static point-and-click combat with deliberate, weighty melee physics where weapon reach, spacing, footwork, and armor pieces actually matterâ€”while keeping your Morrowind skills, fatigue, and RPG progression at the center of every fight.
 
 ## Core Combat Systems (v1.6.0)
 - **3D Weapon Arcs & Ray-to-Mesh Hitboxes:** Swings trace real 3D weapon arcs and bounding-box/mesh surface hit zones (Head, Torso, Left/Right Arm, Legs) across humanoids, beasts, crawlers, and airborne creatures.
@@ -20,6 +20,6 @@ Precision and Momentum replaces Morrowind's static point-and-click combat with d
 Open **Options -> Scripts -> Precision & Momentum** anytime in-game to choose a 1-click **Combat Feel Preset** (Standard, Brutal / Lethal, Tactical / Heavy Armor, Arcade / Cleave-Heavy) or fine-tune all 47 individual settings across 5 sections, including a one-click **Reset Active Trauma, Dents & Momentum** toggle.
 
 ## Installation
-1. Extract **Precision & Momentum Kinetic Combat** into your OpenMW mods folder (or install via Mod Organizer 2).
+1. Extract **Precision And Momentum - True 3D Combat Overhaul (OpenMW)** into your OpenMW mods folder (or install via Mod Organizer 2).
 2. Enable **PrecisionAndMomentum.omwscripts** in your load order.
 3. *(Optional)* Pair with **[OpenMW_NativeLoader (CSSE)](https://github.com/muahwii/OpenMW_NativeLoader-CSSE)** for XInput controller rumble and native hitstop pacing.
