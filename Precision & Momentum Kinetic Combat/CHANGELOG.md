@@ -1,6 +1,6 @@
 # Changelog - Precision and Momentum: Kinetic Combat
 
-## v2.0.0 - Dark & Darker Kinetic Systems, Spacing Physics & Full MCM Overhaul
+## v1.6.0 - Dark & Darker Kinetic Systems, Spacing Physics & Full MCM Overhaul
 - **Crossed Swings (Active Blade Clashes):** Simultaneous opposing melee swings clash mid-arc with directional sparks, metallic ring audio, and mutual recoil.
 - **Momentum Chains & Poise System:** Consecutive clean hits build kinetic momentum stacks (momentumDmgPct per stack) and break enemy poise thresholds.
 - **Point-Blank Handle Shoves & Wall-Pin Crushing:** Striking inside a long weapon's sweet-spot reach (handleCutoffUnits) lands as a haft shove that knocks enemies back and crushes them against walls.

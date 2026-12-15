@@ -23,7 +23,7 @@ I.Settings.registerGroup({
     key = 'SettingsKineticBeta',
     page = 'PrecisionAndMomentumPage',
     l10n = 'PrecisionAndMomentum',
-    name = '5. v2.0.0: Kinetic Systems & Spacing',
+    name = '5. v1.6.0: Kinetic Systems & Spacing',
     permanentStorage = true,
     settings = {
         { key = 'enableBladeClash', renderer = 'checkbox', name = 'Crossed Swings (Active Blade Clashes)', description = 'Simultaneous opposing melee swings clash mid-arc with sparks, metallic ring, and recoil.', default = true },
