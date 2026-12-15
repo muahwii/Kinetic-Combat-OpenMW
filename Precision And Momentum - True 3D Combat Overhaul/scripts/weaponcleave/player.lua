@@ -911,6 +911,21 @@ local function onUpdate(dt)
     end
 
     local held = isUsePressed()
+    local togglePressed = input and input.ACTION and input.ACTION.ToggleWeapon and input.isActionPressed(input.ACTION.ToggleWeapon)
+    if getBeta('enableSwingFeints', true) and togglePressed and (held or wasAttackHeld or (activeSwing and not activeSwing.hasFirstTarget and (now - lastSwingStartTime) <= 0.16)) then
+        activeSwing = nil
+        pendingRelease = nil
+        wasAttackHeld = false
+        stanceReadyTime = now + 0.45
+        lastSwingStartTime = now - (getSetting('swingCooldown', 1.0) * 0.45)
+        local fat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(self)
+        if fat then fat.current = math.max(0, fat.current - 6) end
+        pcall(core.sound.playSound3d, 'Item Weapon Longblade Up', self, { volume = 0.70, pitch = 1.18 })
+        if I.OpenMWNative and I.OpenMWNative.setOverlayBanner then
+            I.OpenMWNative.setOverlayBanner("SWING FEINTED!", 900)
+        end
+        return
+    end
 
     if held then
         pendingRelease = nil
@@ -940,9 +955,12 @@ local function onUpdate(dt)
         elseif isSingleTargetDragWeapon(weapon) or (not pm_isOneHandCleaveWeapon(weapon) and not pm_isDaggerWeaponPlayer(weapon) and isTwoHandAnimPlaying()) then
             local baseDmg = getWhiffBaseDamage(weapon, pendingRelease.charge)
 
+            local sincePrevEnd = now - (pm_lastSwingEndTime or -10)
+            local isRhythmChain = (sincePrevEnd >= 0.15 and sincePrevEnd <= 0.65)
             lastSwingStartTime = now
             activeSwing = {
                 endTime = now + getSetting('swingWindow', 0.40),
+                isRhythmChain = isRhythmChain,
                 weapon = weapon,
                 currentDamage = baseDmg,
                 decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
@@ -976,6 +994,7 @@ local function onUpdate(dt)
        or now >= activeSwing.endTime
        or activeSwing.blocked
        or activeSwing.extraHits >= maxExtraHits then
+        pm_lastSwingEndTime = now
         finishSwing()
         return
     end
@@ -1122,7 +1141,38 @@ local function onUpdate(dt)
             fatigueBonus = fatigueBonus + 16
         end
 
-        local dmg = math.floor(activeSwing.currentDamage * sweetMult * momMult * slipMult)
+        local plungeMult = 1.0
+        if getBeta('enablePlungeAndLunge', true) and not isHandleHit then
+            local isAirborne = (Actor.isOnGround and not Actor.isOnGround(self))
+            local heightAdv = (self.position.z - entry.actor.position.z)
+            if isAirborne or heightAdv >= 36.0 then
+                plungeMult = isAirborne and 1.22 or 1.15
+                fatigueBonus = fatigueBonus + (isAirborne and 12 or 7)
+                if isFirstTargetOfSwing and getBeta('enableMomentumPoise', true) then
+                    pm_momentumStacks = math.min(4, pm_momentumStacks + 1)
+                end
+            end
+            local fwdMove = (self.controls and self.controls.movement) or 0
+            if fwdMove > 0.5 then
+                plungeMult = plungeMult * 1.12
+                fatigueBonus = fatigueBonus + 8
+            elseif fwdMove < -0.5 then
+                plungeMult = plungeMult * 0.90
+            end
+        end
+
+        if isFirstTargetOfSwing and sweetMult > 1.05 and not isHandleHit then
+            activeSwing.currentDamage = activeSwing.currentDamage * 1.15
+        end
+
+        local rhythmMult = (activeSwing.isRhythmChain and not isHandleHit) and 1.10 or 1.0
+        if activeSwing.isRhythmChain and not isHandleHit then
+            fatigueBonus = fatigueBonus + 6
+        end
+        local turnDelta = math.abs(normalizeAngle(currYaw - prevYaw))
+        local torqueMult = (not isHandleHit and turnDelta >= 0.04) and (1.0 + math.min(0.15, (turnDelta - 0.04) * 0.75)) or 1.0
+
+        local dmg = math.floor(activeSwing.currentDamage * sweetMult * momMult * slipMult * plungeMult * rhythmMult * torqueMult)
         if dmg < MIN_DAMAGE then
             finishSwing()
             return

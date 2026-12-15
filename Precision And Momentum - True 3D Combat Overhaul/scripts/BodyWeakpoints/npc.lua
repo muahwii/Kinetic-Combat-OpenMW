@@ -1,3 +1,19 @@
+local pm_casterSpellPicked = false
+local pm_isBacklineCaster = false
+local pm_casterChannelTimer = 0
+local pm_lastCasterVolley = -10
+local pm_isBacklineHealer = false
+local pm_npcBetaFlags = { masterModEnabled = true, enableLimbTrauma = true, enableSmartAI = true }
+local pm_traumaTimers = { weapon_arm = 0, shield_arm = 0, leg = 0, head = 0 }
+local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
+local pm_prevHpTrack = nil
+local pm_hesitateTimer = 0
+local pm_squadMove = 0
+local pm_squadSide = 0
+local pm_lastGroupHealTime = -10
+local pm_squadMove = 0
+local pm_squadSide = 0
+local pm_lastGroupHealTime = -10
 local self = require('openmw.self')
 local types = require('openmw.types')
 local util = require('openmw.util')
@@ -326,6 +342,13 @@ local function resolveBodyZone(attack)
 
     if hitOffset then
         local zRatio = math.max(0.0, math.min(1.0, hitOffset.z / math.max(1.0, height)))
+        if attack.attacker and attack.attacker:isValid() then
+            local atkIsAir = (types.Actor.isOnGround and not types.Actor.isOnGround(attack.attacker))
+            local atkElev = (attack.attacker.position.z - self.position.z)
+            if atkIsAir or atkElev >= 36.0 then
+                zRatio = math.min(1.0, zRatio + (atkIsAir and 0.14 or 0.09))
+            end
+        end
         local signedLateral = rightVec:dot(hitOffset)
         local lateralDist = math.abs(signedLateral)
         local forwardDist = fwdVec:dot(hitOffset)
@@ -383,8 +406,6 @@ local function pm_applyNpcFootworkExposure(attack)
         end
     end
 end
-local pm_npcBetaFlags = { masterModEnabled = true, enableLimbTrauma = true, enableSmartAI = true }
-local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local function onHit(attack)
     if not attack or attack.successful == false then return end
     if pm_npcBetaFlags.masterModEnabled == false then return end
@@ -395,6 +416,12 @@ local function onHit(attack)
         return
     end
 
+    if (pm_npcBetaFlags.enableSmartAI ~= false) and self.controls and (self.controls.use or 0) > 0 and (attack.damage.health or 0) > 0 then
+        self.controls.use = 0
+        attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
+        pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 0.75)
+        notifyPlayer(attack, 'Counter-Swing! Interrupted enemy windup!')
+    end
     pm_applyNpcFootworkExposure(attack)
     local zone, subZone = resolveBodyZone(attack)
 
@@ -495,7 +522,7 @@ local function onHit(attack)
         local hsMult = 1.0 + (0.45 * (1.0 - helmRed))
         attack.damage.health = math.max(1.0, (attack.damage.health or 1.0) * hsMult)
     end
-    if penFrac > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
+    if (penFrac or 0) > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
@@ -537,7 +564,11 @@ local function onHit(attack)
     recordWeakpointProc()
 
     if zone == 'arm' then
-        if tryDisarm() then
+        local fatArm = types.Actor.stats.dynamic.fatigue(self)
+        local guardCrushed = fatArm and (fatArm.current <= 0)
+        if guardCrushed and tryDisarm() then
+            notifyPlayer(attack, 'Guard Broken - Disarmed enemy weapon!')
+        elseif tryDisarm() then
             notifyPlayer(attack, 'Disarmed enemy weapon!')
         else
             notifyPlayer(attack, (subZone == 'leftarm') and 'Enemy Left Arm Hit!' or 'Enemy Right Arm Hit!')
@@ -553,11 +584,7 @@ end
 
 I.Combat.addOnHitHandler(onHit)
 
-pm_npcBetaFlags = pm_npcBetaFlags or { masterModEnabled = true, enableLimbTrauma = true, enableSmartAI = true }
-local pm_traumaTimers = { weapon_arm = 0, shield_arm = 0, leg = 0, head = 0 }
-pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
-local pm_prevHpTrack = nil
-local pm_hesitateTimer = 0
+
 
 
 -- NPC Directional Swing AI Helpers
@@ -604,6 +631,161 @@ local function rollAimTarget()
     return 'thrust'
 end
 
+local function pm_updateSquadTactics()
+    pm_squadMove = 0
+    pm_squadSide = 0
+    pm_isBacklineHealer = false
+    pm_isBacklineCaster = false
+    desiredDirection = nil
+    if pm_npcBetaFlags.enableSmartAI == false then
+        if hasNearbyPlayer() then desiredDirection = rollAimTarget() end
+        return
+    end
+
+    local sp = self.position
+    local playerObj = nil
+    local allActors = nearby.actors
+    for _, act in ipairs(allActors) do
+        if act.id ~= self.id and act:isValid() and not types.Actor.isDead(act) and types.Player.objectIsInstance(act) then
+            playerObj = act
+            break
+        end
+    end
+    if not playerObj then return end
+
+    local pp = playerObj.position
+    local pdx, pdy, pdz = pp.x - sp.x, pp.y - sp.y, pp.z - sp.z
+    local pDistSq = pdx * pdx + pdy * pdy + pdz * pdz
+    if pDistSq <= 67600 and math.abs(pdz) <= 260 then
+        desiredDirection = rollAimTarget()
+    end
+    if pDistSq > 160000 then return end
+
+    local isHealerRole = false
+    local isCasterRole = false
+    local clsLower = ''
+    if types.NPC.objectIsInstance(self) then
+        local rec = types.NPC.record(self)
+        clsLower = string.lower((rec and rec.class) or '')
+        isHealerRole = (clsLower == 'healer' or clsLower == 'priest' or clsLower == 'monk' or clsLower == 'pilgrim' or clsLower == 'savant')
+        isCasterRole = (clsLower == 'mage' or clsLower == 'sorcerer' or clsLower == 'battlemage' or clsLower == 'spellsword' or clsLower == 'warlock' or clsLower == 'witch' or clsLower == 'necromancer' or clsLower == 'enchanter' or clsLower == 'witchhunter')
+    end
+
+    local pDist = math.sqrt(pDistSq)
+    local myAngle = math.atan2(sp.x - pp.x, sp.y - pp.y)
+    local leftCrowded, rightCrowded, frontBlocked = false, false, false
+    local injuredAllies = {}
+    local hasAlliedBackline = (isHealerRole or isCasterRole)
+
+    for _, ally in ipairs(allActors) do
+        if ally.id ~= self.id and ally.id ~= playerObj.id and ally:isValid() and not types.Actor.isDead(ally) then
+            local ap = ally.position
+            local adx, ady = ap.x - sp.x, ap.y - sp.y
+            if (adx * adx + ady * ady) <= 144000 then
+                if types.NPC.objectIsInstance(ally) then
+                    local aRec = types.NPC.record(ally)
+                    local aCls = string.lower((aRec and aRec.class) or '')
+                    if aCls == 'healer' or aCls == 'priest' or aCls == 'monk' or aCls == 'pilgrim' or aCls == 'mage' or aCls == 'sorcerer' or aCls == 'battlemage' or aCls == 'warlock' or aCls == 'witch' or aCls == 'necromancer' then
+                        hasAlliedBackline = true
+                    end
+                end
+                local aHp = types.Actor.stats.dynamic.health(ally)
+                if aHp and aHp.base > 0 and (aHp.current / aHp.base) < 0.78 then
+                    injuredAllies[#injuredAllies + 1] = ally
+                end
+                local allyAngle = math.atan2(ap.x - pp.x, ap.y - pp.y)
+                local diff = allyAngle - myAngle
+                while diff > math.pi do diff = diff - (2 * math.pi) end
+                while diff < -math.pi do diff = diff + (2 * math.pi) end
+                if math.abs(diff) < 0.55 then
+                    local aDistSq = (ap.x - pp.x)^2 + (ap.y - pp.y)^2
+                    if aDistSq < pDistSq then frontBlocked = true end
+                    if diff > 0 then rightCrowded = true else leftCrowded = true end
+                end
+            end
+        end
+    end
+
+    local myHp = types.Actor.stats.dynamic.health(self)
+    if myHp and myHp.base > 0 and (myHp.current / myHp.base) < 0.78 then
+        injuredAllies[#injuredAllies + 1] = self.object
+    end
+
+    local mag = types.Actor.stats.dynamic.magicka(self)
+    local hasMana = mag and (mag.current >= 15)
+
+    if isHealerRole then
+        pm_isBacklineHealer = true
+        if pDist < 260 then
+            pm_squadMove = -1
+        elseif pDist > 380 then
+            pm_squadMove = 1
+        end
+        pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
+        pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
+        local nowSim = core.getSimulationTime()
+        if #injuredAllies > 0 and hasMana and (nowSim - (pm_lastGroupHealTime or -10)) >= 2.2 then
+            pm_lastGroupHealTime = nowSim
+            mag.current = math.max(0, mag.current - 14)
+            pcall(core.sound.playSound3d, 'restoration hit', self, { volume = 0.90, pitch = 1.0 })
+            for _, targetAlly in ipairs(injuredAllies) do
+                targetAlly:sendEvent('PM_ReceiveGroupHeal', { amount = 22, healer = self.object })
+            end
+        end
+    elseif isCasterRole and hasMana then
+        pm_isBacklineCaster = true
+        pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
+        if not pm_casterSpellPicked then
+            pm_casterSpellPicked = true
+            pcall(function()
+                for _, spRec in ipairs(types.Actor.spells(self)) do
+                    if spRec.type == core.magic.SPELL_TYPE.Spell and (spRec.cost or 0) > 0 and (spRec.cost or 0) <= mag.current then
+                        local eff = spRec.effects and spRec.effects[1]
+                        if eff and (eff.range == core.magic.RANGE.Target or eff.range == core.magic.RANGE.Touch) then
+                            types.Actor.setSelectedSpell(self, spRec)
+                            break
+                        end
+                    end
+                end
+            end)
+        end
+        if pDist < 230 then
+            pm_squadMove = -1
+        elseif pDist > 420 then
+            pm_squadMove = 1
+        else
+            pm_squadMove = 0
+            local nowSim = core.getSimulationTime()
+            if pm_casterChannelTimer <= 0 and (nowSim - (pm_lastCasterVolley or -10)) >= 2.2 then
+                pm_lastCasterVolley = nowSim
+                pm_casterChannelTimer = 1.0
+            end
+        end
+        pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
+    else
+        local leftItem = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+        local hasShield = leftItem and leftItem:isValid() and types.Armor.objectIsInstance(leftItem) and types.Armor.record(leftItem).type == types.Armor.TYPE.Shield
+        local isFlanker = (clsLower == 'thief' or clsLower == 'assassin' or clsLower == 'nightblade' or clsLower == 'acrobat' or clsLower == 'agent' or clsLower == 'rogue')
+        if isFlanker then
+            pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or (((math.floor(core.getSimulationTime() * 0.5) % 2) == 0) and 1 or -1))
+            if pDist > 130 then pm_squadMove = 1 end
+        elseif hasShield or hasAlliedBackline then
+            if frontBlocked then
+                pm_squadSide = leftCrowded and 1 or -1
+            elseif not leftCrowded and rightCrowded then
+                pm_squadSide = -1
+            elseif not rightCrowded and leftCrowded then
+                pm_squadSide = 1
+            end
+            if pDist > 145 then
+                pm_squadMove = 1
+            elseif pDist < 105 then
+                pm_squadMove = -1
+            end
+        end
+    end
+end
+
 return {
     engineHandlers = {
         onUpdate = function(dt)
@@ -627,21 +809,37 @@ return {
 
             if types.Actor.isDead(self) then return end
 
+            timer = timer + dt
+            if timer >= TARGET_INTERVAL then
+                timer = 0
+                pm_updateSquadTactics()
+            end
+
+            if pm_npcBetaFlags.enableSmartAI ~= false then
+                if pm_isBacklineHealer then
+                    if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
+                    if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
+                    self.controls.use = 0
+                elseif pm_isBacklineCaster then
+                    if pm_casterChannelTimer > 0 then
+                        pm_casterChannelTimer = math.max(0, pm_casterChannelTimer - dt)
+                        self.controls.movement = 0
+                        self.controls.sideMovement = 0
+                        self.controls.use = (pm_casterChannelTimer <= 0.25) and 1 or 0
+                    else
+                        if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
+                        if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
+                    end
+                elseif (self.controls.use or 0) == 0 then
+                    if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
+                    if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
+                end
+            end
+
             if not isUsingMelee() then
                 desiredDirection = nil
                 return
             end
-
-            timer = timer + dt
-            if timer >= TARGET_INTERVAL then
-                timer = 0
-                if hasNearbyPlayer() then
-                    desiredDirection = rollAimTarget()
-                else
-                    desiredDirection = nil
-                end
-            end
-
             if desiredDirection and self.controls.use > 0 then
                 if desiredDirection == 'chop' then
                     self.controls.movement = 0
@@ -665,6 +863,18 @@ return {
         PM_AllyShock = function(data) if not types.Actor.isDead(self) and (pm_npcBetaFlags.enableSmartAI ~= false) and math.random() <= 0.65 then pm_hesitateTimer = 1.05 end end,
         PM_SyncBetaFlags = function(f) if f then pm_npcBetaFlags = f end end,
         PM_ReceiveTraumaSpell = function(data) local fat = types.Actor.stats.dynamic.fatigue(self); if fat then fat.current = math.max(0, fat.current - 22) end end,
+        PM_ReceiveGroupHeal = function(data)
+            if types.Actor.isDead(self) then return end
+            local hp = types.Actor.stats.dynamic.health(self)
+            if hp then hp.current = math.min(hp.base, hp.current + ((data and data.amount) or 16)) end
+            pcall(core.sound.playSound3d, 'restoration hit', self, { volume = 0.65, pitch = 1.12 })
+        end,
+        PM_ReceiveGroupHeal = function(data)
+            if types.Actor.isDead(self) then return end
+            local hp = types.Actor.stats.dynamic.health(self)
+            if hp then hp.current = math.min(hp.base, hp.current + ((data and data.amount) or 16)) end
+            pcall(core.sound.playSound3d, 'restoration hit', self, { volume = 0.65, pitch = 1.12 })
+        end,
         BodyWeakpoints_ApplyBurden = function(data)
             local fat = types.Actor.stats.dynamic.fatigue(self)
             if fat then fat.current = math.max(0, fat.current - 35) end
