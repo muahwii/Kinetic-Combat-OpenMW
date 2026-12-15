@@ -116,16 +116,6 @@ local function notifyPlayer(attack, msg)
 end
 
 local pm_cachedActorHeight = nil
-local function getActorHeight()
-    if pm_cachedActorHeight then return pm_cachedActorHeight end
-    local bbox = self:getBoundingBox()
-    if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
-        pm_cachedActorHeight = bbox.halfSize.z * 2
-        return pm_cachedActorHeight
-    end
-    pm_cachedActorHeight = 124 * (self.scale or 1.0)
-    return pm_cachedActorHeight
-end
 
 local function getSkillValue(stat)
     if not stat then return 30 end
@@ -569,17 +559,6 @@ pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local pm_prevHpTrack = nil
 local pm_hesitateTimer = 0
 
-local function pm_isPlayerLongWeapon(playerObj)
-    local eq = types.Actor.getEquipment(playerObj)
-    local w = eq and eq[types.Actor.EQUIPMENT_SLOT.CarriedRight]
-    if not w or not w:isValid() or not types.Weapon.objectIsInstance(w) then return false end
-    local wt = types.Weapon.record(w).type
-    return wt == types.Weapon.TYPE.LongBladeTwoHand
-        or wt == types.Weapon.TYPE.AxeTwoHand
-        or wt == types.Weapon.TYPE.BluntTwoWide
-        or wt == types.Weapon.TYPE.BluntTwoClose
-        or wt == types.Weapon.TYPE.SpearTwoWide
-end
 
 -- NPC Directional Swing AI Helpers
 local function isUsingMelee()

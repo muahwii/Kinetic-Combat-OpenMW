@@ -147,16 +147,6 @@ local function setBlindOverlay(active)
 end
 
 local pm_cachedPlayerHeight = nil
-local function getPlayerHeight()
-    if pm_cachedPlayerHeight then return pm_cachedPlayerHeight end
-    local bbox = self:getBoundingBox()
-    if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
-        pm_cachedPlayerHeight = bbox.halfSize.z * 2
-        return pm_cachedPlayerHeight
-    end
-    pm_cachedPlayerHeight = 124 * (self.scale or 1.0)
-    return pm_cachedPlayerHeight
-end
 
 local function getSkillValue(stat)
     if not stat then return 30 end
