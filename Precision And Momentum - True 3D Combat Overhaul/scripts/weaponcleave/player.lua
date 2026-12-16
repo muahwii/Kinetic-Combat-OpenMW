@@ -884,160 +884,8 @@ local function pm_checkPresetsAndMaintenance(now)
     pm_updateSlipAndEnemySwings(now)
 end
 
-local function onUpdate(dt)
-    if genSettings:get('masterModEnabled') == false then if activeSwing then finishSwing() end; return end
-    if not getSetting('enabled', true) then
-        activeSwing = nil
-        wasAttackHeld = false
-        pendingRelease = nil
-        return
-    end
-
-    pm_updateHandSting(dt)
-    if pm_swingDragTimer > 0 then
-        pm_swingDragTimer = pm_swingDragTimer - math.max(0, dt or 0)
-        if pm_swingDragTimer <= 0 and pm_swingDragAmt > 0 then
-            local spd = Actor.stats and Actor.stats.attributes and Actor.stats.attributes.speed(self)
-            if spd then spd.modifier = (spd.modifier or 0) + pm_swingDragAmt end
-            pm_swingDragAmt = 0
-        end
-    end
-    local now = core.getSimulationTime()
-    local inWeaponStance = (Actor.getStance(self) == Actor.STANCE.Weapon)
-
-    if inWeaponStance and not wasInWeaponStance then
-        stanceReadyTime = now + 0.25
-    end
-    wasInWeaponStance = inWeaponStance
-
-    local weapon = inWeaponStance and Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight) or nil
-    local validTwoHander = isDragEligibleWeapon(weapon)
-
-    if not validTwoHander or now < stanceReadyTime then
-        if activeSwing and not validTwoHander then finishSwing() end
-        wasAttackHeld = false
-        pendingRelease = nil
-        return
-    end
-
-    local held = isUsePressed()
-    local togglePressed = input and input.ACTION and input.ACTION.ToggleWeapon and input.isActionPressed(input.ACTION.ToggleWeapon)
-    if getBeta('enableSwingFeints', true) and togglePressed and (held or wasAttackHeld or (activeSwing and not activeSwing.hasFirstTarget and (now - lastSwingStartTime) <= 0.16)) then
-        activeSwing = nil
-        pendingRelease = nil
-        wasAttackHeld = false
-        stanceReadyTime = now + 0.45
-        lastSwingStartTime = now - (getSetting('swingCooldown', 1.0) * 0.45)
-        local fat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(self)
-        if fat then fat.current = math.max(0, fat.current - 6) end
-        pcall(core.sound.playSound3d, 'Item Weapon Longblade Up', self, { volume = 0.70, pitch = 1.18 })
-        if I.OpenMWNative and I.OpenMWNative.setOverlayBanner then
-            I.OpenMWNative.setOverlayBanner("SWING FEINTED!", 900)
-        end
-        return
-    end
-
-    if held then
-        pendingRelease = nil
-        if not wasAttackHeld then
-            windupStart = now
-        end
-    elseif wasAttackHeld and not held then
-        lastChargeDuration = now - windupStart
-        local isGeneratedGripRecord = weapon and weapon:isValid() and (string.find(tostring(weapon.recordId or ""), "^Generated:") ~= nil)
-        if not pm_isOneHandCleaveWeapon(weapon) and not isGeneratedGripRecord then
-            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon)
-            local staffChargeOk = (not isStaffWeapon(weapon)) or (lastChargeDuration >= 1.0)
-            if staffChargeOk and getSetting('allowWhiffDrag', true) and (now - lastSwingStartTime) >= cooldown then
-                local charge = math.min(1.0, math.max(0.35, (now - windupStart) / (0.65 * getHeavyWeaponSwingMult(weapon))))
-                pendingRelease = {
-                    expires = now + 0.12,
-                    charge = charge,
-                }
-            end
-        end
-    end
-    wasAttackHeld = held
-
-    if pendingRelease and not held then
-        if now > pendingRelease.expires or activeSwing then
-            pendingRelease = nil
-        elseif isSingleTargetDragWeapon(weapon) or (not pm_isOneHandCleaveWeapon(weapon) and not pm_isDaggerWeaponPlayer(weapon) and isTwoHandAnimPlaying()) then
-            local baseDmg = getWhiffBaseDamage(weapon, pendingRelease.charge)
-
-            local sincePrevEnd = now - (pm_lastSwingEndTime or -10)
-            local isRhythmChain = (sincePrevEnd >= 0.15 and sincePrevEnd <= 0.65)
-            lastSwingStartTime = now
-            activeSwing = {
-                endTime = now + getSetting('swingWindow', 0.40),
-                isRhythmChain = isRhythmChain,
-                weapon = weapon,
-                currentDamage = baseDmg,
-                decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
-                maxRange = pm_isOneHandCleaveWeapon(weapon) and PM_1H_CLEAVE_RANGE or getReach(weapon),
-                prevYaw = self.rotation:getYaw(),
-                extraHits = 0,
-                hasFirstTarget = false,
-                blocked = false,
-                hitIds = { [self.id] = true },
-                isWhiffStart = true,
-                charge = pendingRelease.charge,
-            }
-            pendingRelease = nil
-        end
-    end
-
-    pm_checkPresetsAndMaintenance(now)
-    pm_updateDrawnWeaponSpeed(now)
-    pm_syncBetaFlagsToActors(now)
-    pm_updateSlipAndEnemySwings(now)
-    if not activeSwing then return end
-    if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
-        activeSwing.wallHit = true
-        activeSwing.blocked = true
-    end
-
+local function pm_processSwingHits(hits, currYaw, prevYaw)
     local maxExtraHits = pm_isOneHandCleaveWeapon(activeSwing.weapon) and 1 or getSetting('maxExtraHits', 4)
-    if (activeSwing.weapon and not activeSwing.weapon:isValid())
-       or now >= activeSwing.endTime
-       or activeSwing.blocked
-       or activeSwing.extraHits >= maxExtraHits then
-        pm_lastSwingEndTime = now
-        finishSwing()
-        return
-    end
-
-    local coneCos = getSetting('bladeArcCos', 0.88)
-    local currYaw = self.rotation:getYaw()
-    local currPitch = self.rotation:getPitch()
-    local prevYaw = activeSwing.prevYaw or currYaw
-    local myPos = self.position
-    local hits = {}
-
-    for _, actor in ipairs(nearby.actors) do
-        if not pm_isProtectedAllyInCombat(actor) and not activeSwing.hitIds[actor.id]
-           and actor:isValid()
-           and not Actor.isDead(actor) then
-
-            local dist, dx, dy = pm_evalActor3DHitbox(actor, myPos, activeSwing.maxRange, currPitch)
-            if dist then
-                local targetYaw = math.atan2(dx, dy)
-                if isInSweptArc(targetYaw, prevYaw, currYaw, coneCos) then
-                    table.insert(hits, {
-                        actor = actor,
-                        dist = dist,
-                        sweepOrder = math.abs(normalizeAngle(targetYaw - prevYaw)),
-                    })
-                end
-            end
-        end
-    end
-
-    activeSwing.prevYaw = currYaw
-    if #hits == 0 then return end
-
-    table.sort(hits, function(a, b) return a.sweepOrder < b.sweepOrder end)
-
     local decay = activeSwing.decayRate or getSetting('damageDecay', 0.65)
     local nonLethal = getSetting('nonLethalSecondary', true)
 
@@ -1204,6 +1052,164 @@ local function onUpdate(dt)
         end
     end
 end
+
+local function onUpdate(dt)
+    if genSettings:get('masterModEnabled') == false then if activeSwing then finishSwing() end; return end
+    if not getSetting('enabled', true) then
+        activeSwing = nil
+        wasAttackHeld = false
+        pendingRelease = nil
+        return
+    end
+
+    pm_updateHandSting(dt)
+    if pm_swingDragTimer > 0 then
+        pm_swingDragTimer = pm_swingDragTimer - math.max(0, dt or 0)
+        if pm_swingDragTimer <= 0 and pm_swingDragAmt > 0 then
+            local spd = Actor.stats and Actor.stats.attributes and Actor.stats.attributes.speed(self)
+            if spd then spd.modifier = (spd.modifier or 0) + pm_swingDragAmt end
+            pm_swingDragAmt = 0
+        end
+    end
+    local now = core.getSimulationTime()
+    local inWeaponStance = (Actor.getStance(self) == Actor.STANCE.Weapon)
+
+    if inWeaponStance and not wasInWeaponStance then
+        stanceReadyTime = now + 0.25
+    end
+    wasInWeaponStance = inWeaponStance
+
+    local weapon = inWeaponStance and Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight) or nil
+    local validTwoHander = isDragEligibleWeapon(weapon)
+
+    if not validTwoHander or now < stanceReadyTime then
+        if activeSwing and not validTwoHander then finishSwing() end
+        wasAttackHeld = false
+        pendingRelease = nil
+        return
+    end
+
+    local held = isUsePressed()
+    local togglePressed = input and input.ACTION and input.ACTION.ToggleWeapon and input.isActionPressed(input.ACTION.ToggleWeapon)
+    if getBeta('enableSwingFeints', true) and togglePressed and (held or wasAttackHeld or (activeSwing and not activeSwing.hasFirstTarget and (now - lastSwingStartTime) <= 0.16)) then
+        activeSwing = nil
+        pendingRelease = nil
+        wasAttackHeld = false
+        stanceReadyTime = now + 0.45
+        lastSwingStartTime = now - (getSetting('swingCooldown', 1.0) * 0.45)
+        local fat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(self)
+        if fat then fat.current = math.max(0, fat.current - 6) end
+        pcall(core.sound.playSound3d, 'Item Weapon Longblade Up', self, { volume = 0.70, pitch = 1.18 })
+        if I.OpenMWNative and I.OpenMWNative.setOverlayBanner then
+            I.OpenMWNative.setOverlayBanner("SWING FEINTED!", 900)
+        end
+        return
+    end
+
+    if held then
+        pendingRelease = nil
+        if not wasAttackHeld then
+            windupStart = now
+        end
+    elseif wasAttackHeld and not held then
+        lastChargeDuration = now - windupStart
+        local isGeneratedGripRecord = weapon and weapon:isValid() and (string.find(tostring(weapon.recordId or ""), "^Generated:") ~= nil)
+        if not pm_isOneHandCleaveWeapon(weapon) and not isGeneratedGripRecord then
+            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon)
+            local staffChargeOk = (not isStaffWeapon(weapon)) or (lastChargeDuration >= 1.0)
+            if staffChargeOk and getSetting('allowWhiffDrag', true) and (now - lastSwingStartTime) >= cooldown then
+                local charge = math.min(1.0, math.max(0.35, (now - windupStart) / (0.65 * getHeavyWeaponSwingMult(weapon))))
+                pendingRelease = {
+                    expires = now + 0.12,
+                    charge = charge,
+                }
+            end
+        end
+    end
+    wasAttackHeld = held
+
+    if pendingRelease and not held then
+        if now > pendingRelease.expires or activeSwing then
+            pendingRelease = nil
+        elseif isSingleTargetDragWeapon(weapon) or (not pm_isOneHandCleaveWeapon(weapon) and not pm_isDaggerWeaponPlayer(weapon) and isTwoHandAnimPlaying()) then
+            local baseDmg = getWhiffBaseDamage(weapon, pendingRelease.charge)
+
+            local sincePrevEnd = now - (pm_lastSwingEndTime or -10)
+            local isRhythmChain = (sincePrevEnd >= 0.15 and sincePrevEnd <= 0.65)
+            lastSwingStartTime = now
+            activeSwing = {
+                endTime = now + getSetting('swingWindow', 0.40),
+                isRhythmChain = isRhythmChain,
+                weapon = weapon,
+                currentDamage = baseDmg,
+                decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
+                maxRange = pm_isOneHandCleaveWeapon(weapon) and PM_1H_CLEAVE_RANGE or getReach(weapon),
+                prevYaw = self.rotation:getYaw(),
+                extraHits = 0,
+                hasFirstTarget = false,
+                blocked = false,
+                hitIds = { [self.id] = true },
+                isWhiffStart = true,
+                charge = pendingRelease.charge,
+            }
+            pendingRelease = nil
+        end
+    end
+
+    pm_checkPresetsAndMaintenance(now)
+    pm_updateDrawnWeaponSpeed(now)
+    pm_syncBetaFlagsToActors(now)
+    pm_updateSlipAndEnemySwings(now)
+    if not activeSwing then return end
+    if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
+        activeSwing.wallHit = true
+        activeSwing.blocked = true
+    end
+
+    local maxExtraHits = pm_isOneHandCleaveWeapon(activeSwing.weapon) and 1 or getSetting('maxExtraHits', 4)
+    if (activeSwing.weapon and not activeSwing.weapon:isValid())
+       or now >= activeSwing.endTime
+       or activeSwing.blocked
+       or activeSwing.extraHits >= maxExtraHits then
+        pm_lastSwingEndTime = now
+        finishSwing()
+        return
+    end
+
+    local coneCos = getSetting('bladeArcCos', 0.88)
+    local currYaw = self.rotation:getYaw()
+    local currPitch = self.rotation:getPitch()
+    local prevYaw = activeSwing.prevYaw or currYaw
+    local myPos = self.position
+    local hits = {}
+
+    for _, actor in ipairs(nearby.actors) do
+        if not pm_isProtectedAllyInCombat(actor) and not activeSwing.hitIds[actor.id]
+           and actor:isValid()
+           and not Actor.isDead(actor) then
+
+            local dist, dx, dy = pm_evalActor3DHitbox(actor, myPos, activeSwing.maxRange, currPitch)
+            if dist then
+                local targetYaw = math.atan2(dx, dy)
+                if isInSweptArc(targetYaw, prevYaw, currYaw, coneCos) then
+                    table.insert(hits, {
+                        actor = actor,
+                        dist = dist,
+                        sweepOrder = math.abs(normalizeAngle(targetYaw - prevYaw)),
+                    })
+                end
+            end
+        end
+    end
+
+    activeSwing.prevYaw = currYaw
+    if #hits == 0 then return end
+
+    table.sort(hits, function(a, b) return a.sweepOrder < b.sweepOrder end)
+
+    pm_processSwingHits(hits, currYaw, prevYaw)
+end
+
 
 local riposteExpiresAt = 0
 
