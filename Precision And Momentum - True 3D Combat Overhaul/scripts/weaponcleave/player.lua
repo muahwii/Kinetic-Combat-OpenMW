@@ -95,6 +95,12 @@ local pm_lastBetaSync = 0
 
 local function pm_syncBetaFlagsToActors(now)
     if (now - pm_lastBetaSync) < 1.0 then return end
+pcall(function()
+    settings:subscribe(async:callback(function()
+        pm_lastFlagSyncTime = -99
+        pm_syncBetaFlagsToActors(core.getSimulationTime())
+    end))
+end)
     pm_lastBetaSync = now
     local flags = {
         enableBladeClash = getBeta('enableBladeClash', true),
@@ -104,12 +110,12 @@ local function pm_syncBetaFlagsToActors(now)
         enableShieldRimSkim = getBeta('enableShieldRimSkim', true),
         enableLimbTrauma = getBeta('enableLimbTrauma', true),
         enableSpellKnockback = getBeta('enableSpellKnockback', true),
-        enableSmartAI = getBeta('enableSmartAI', true),
+        enableSmartAI = (settings:get('enableSmartAI') == nil) and getBeta('enableSmartAI', true) or (settings:get('enableSmartAI') == true),
         enableHitSparks = getBeta('enableHitSparks', true),
         enableHitstop = getBeta('enableHitstop', true), masterModEnabled = (genSettings:get('masterModEnabled') ~= false),
     }
     for _, act in ipairs(nearby.actors) do
-        if act.id ~= self.id and act:isValid() and (act.position - self.position):length() <= 450 then
+        if act.id ~= self.id and act:isValid() and (act.position - self.position):length() <= 2500 then
             act:sendEvent('PM_SyncBetaFlags', flags)
         end
     end

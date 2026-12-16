@@ -8,6 +8,7 @@ I.Settings.registerGroup({
     permanentStorage = true,
     settings = {
         { key = 'enabled', renderer = 'checkbox', name = 'Enable Active Weapon Cleave', default = true },
+        { key = 'enableSmartAI', renderer = 'checkbox', name = 'Enable Tactical NPC Combat Spacing & Flanking AI', description = 'Hostile NPCs manage weapon reach spacing, flank, and falter under poise breaks during combat.', default = true },
         { key = 'sweetSpotsEnabled', renderer = 'checkbox', name = 'Enable Weapon Sweet Spots & Mid-Shaft Sour-Spots', default = true },
         { key = 'shieldStopsCleave', renderer = 'checkbox', name = 'Square Shield Blocks Stop Cleave', default = true },
         { key = 'wallClankRecoil', renderer = 'checkbox', name = 'Wall & Stone Impact Hand-Sting', default = true },
@@ -32,7 +33,6 @@ I.Settings.registerGroup({
         { key = 'enableSlipCounter1H', renderer = 'checkbox', name = '1H Sidestep Slip-Counters', description = 'Lateral sidesteps against incoming swings grant a brief 1H riposte counter window.', default = true },
         { key = 'enableShieldRimSkim', renderer = 'checkbox', name = 'Dark & Darker Shield Rim Bypasses & Shield-on-Back', description = 'Precision angles around shield rims bypass blocks, and stowed shields passively deflect rear blows.', default = true },
         { key = 'enableLimbTrauma', renderer = 'checkbox', name = 'True Limb Trauma, Armor Denting & Helmet HS Reduction', description = 'Repeated hits dent specific armor pieces while helmets mitigate headshot multipliers.', default = true },
-        { key = 'enableSmartAI', renderer = 'checkbox', name = 'Spell-Cast Knockback & Smarter Spacing/Falter AI', description = 'NPCs manage weapon reach spacing, falter under poise breaks, and react to spell impacts.', default = true },
         { key = 'enableAllySafeCleave', renderer = 'checkbox', name = 'In-Combat Companion & Guard Cleave Guard', description = 'Prevents secondary cleave arcs from accidentally hitting friendly companions or town guards.', default = true },
         { key = 'enableHitSparks', renderer = 'checkbox', name = 'Hit-Reaction Sparks & Impact Audio', description = 'Spawns directional metallic sparks and layered foley audio on armor, shield, and blade impacts.', default = true },
         { key = 'enableHitstop', renderer = 'checkbox', name = 'Micro-Hitstop on Heavy Impacts (25ms)', description = 'Adds subtle 25ms impact freeze-frames on heavy kinetic blows for tactile weight.', default = true },

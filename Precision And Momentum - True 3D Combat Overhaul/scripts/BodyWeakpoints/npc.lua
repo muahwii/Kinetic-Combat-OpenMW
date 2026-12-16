@@ -347,7 +347,7 @@ local function resolveBodyZone(attack)
     if hitOffset then
         local zRatio = math.max(0.0, math.min(1.0, hitOffset.z / math.max(1.0, height)))
         if attack.attacker and attack.attacker:isValid() then
-            local okGnd, onGnd = pcall(function() return types.Actor.isOnGround and types.Actor.isOnGround(attack.attacker) end); local atkIsAir = (okGnd and onGnd == false)
+            local atkIsAir = (types.Actor.isOnGround and not types.Actor.isOnGround(attack.attacker))
             local atkElev = (attack.attacker.position.z - self.position.z)
             if atkIsAir or atkElev >= 36.0 then
                 zRatio = math.min(1.0, zRatio + (atkIsAir and 0.14 or 0.09))
@@ -541,7 +541,7 @@ local function onHit(attack)
         local hsMult = 1.0 + (0.45 * (1.0 - helmRed))
         attack.damage.health = math.max(1.0, (attack.damage.health or 1.0) * hsMult)
     end
-    penFrac = penFrac or 0; arMitigation = arMitigation or 0; if penFrac > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
+    if (penFrac or 0) > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
@@ -659,20 +659,18 @@ local function pm_updateSquadTactics()
     pm_isBacklineCaster = false
     desiredDirection = nil
     if pm_npcBetaFlags.enableSmartAI == false then
-        if hasNearbyPlayer() then desiredDirection = rollAimTarget() end
+        return
+    end
+
+    local okAi, aiIface = pcall(function() return require('openmw.interfaces').AI end)
+    local okCt, combatTarget = pcall(function() return okAi and aiIface and aiIface.getActiveTarget and aiIface.getActiveTarget('Combat') or nil end)
+    if not okCt then combatTarget = nil end
+    if not combatTarget or not combatTarget:isValid() or not types.Player.objectIsInstance(combatTarget) then
         return
     end
 
     local sp = self.position
-    local playerObj = nil
-    local allActors = nearby.actors
-    for _, act in ipairs(allActors) do
-        if act.id ~= self.id and act:isValid() and not types.Actor.isDead(act) and types.Player.objectIsInstance(act) then
-            playerObj = act
-            break
-        end
-    end
-    if not playerObj then return end
+    local playerObj = combatTarget
 
     local pp = playerObj.position
     local pdx, pdy, pdz = pp.x - sp.x, pp.y - sp.y, pp.z - sp.z
@@ -716,8 +714,9 @@ local function pm_updateSquadTactics()
     local nearestFrontAllyPos = nil
     local nearestFrontDistSq = 9999999
 
+    local allActors = nearby.actors
     for _, ally in ipairs(allActors) do
-        if ally.id ~= self.id and ally.id ~= playerObj.id and ally:isValid() and not types.Actor.isDead(ally) then
+        if ally.id ~= self.id and ally.id ~= playerObj.id and ally:isValid() and not types.Actor.isDead(ally) and types.Actor.getStance(ally) ~= types.Actor.STANCE.Nothing then
             local ap = ally.position
             local adx, ady = ap.x - sp.x, ap.y - sp.y
             local allyDistToMeSq = adx * adx + ady * ady
@@ -979,7 +978,7 @@ return {
                 end
             end
 
-            if not isUsingMelee() then
+            if pm_npcBetaFlags.enableSmartAI == false or not isUsingMelee() then
                 desiredDirection = nil
                 return
             end
@@ -1018,7 +1017,7 @@ return {
     },
     eventHandlers = {
         PM_AllyShock = function(data) if not types.Actor.isDead(self) and (pm_npcBetaFlags.enableSmartAI ~= false) and math.random() <= 0.65 then pm_hesitateTimer = 1.05 end end,
-        PM_SyncBetaFlags = function(f) if f then pm_npcBetaFlags = f end end,
+        PM_SyncBetaFlags = function(f) if f then pm_npcBetaFlags = f; if f.enableSmartAI == false then pm_hesitateTimer = 0; desiredDirection = nil end end end,
         PM_ReceiveTraumaSpell = function(data) local fat = types.Actor.stats.dynamic.fatigue(self); if fat then fat.current = math.max(0, fat.current - 22) end end,
         PM_ReceiveGroupHeal = function(data)
             if types.Actor.isDead(self) then return end
