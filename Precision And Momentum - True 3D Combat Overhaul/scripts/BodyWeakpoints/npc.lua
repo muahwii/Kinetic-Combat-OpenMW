@@ -541,7 +541,7 @@ local function onHit(attack)
         local hsMult = 1.0 + (0.45 * (1.0 - helmRed))
         attack.damage.health = math.max(1.0, (attack.damage.health or 1.0) * hsMult)
     end
-    if (penFrac or 0) > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
+    penFrac = penFrac or 0; arMitigation = arMitigation or 0; if penFrac > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
