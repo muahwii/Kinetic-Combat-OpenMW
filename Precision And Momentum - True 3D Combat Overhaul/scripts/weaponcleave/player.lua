@@ -115,6 +115,8 @@ local function pm_syncBetaFlagsToActors(now)
     end
 end
 local pm_appliedBurdenAmt = 0
+local pm_swingDragAmt = 0
+local pm_swingDragTimer = 0
 local function pm_clearWeaponBurden()
     if pm_appliedBurdenAmt <= 0 then return end
     local spd = Actor.stats and Actor.stats.attributes and Actor.stats.attributes.speed(self)
@@ -892,6 +894,14 @@ local function onUpdate(dt)
     end
 
     pm_updateHandSting(dt)
+    if pm_swingDragTimer > 0 then
+        pm_swingDragTimer = pm_swingDragTimer - math.max(0, dt or 0)
+        if pm_swingDragTimer <= 0 and pm_swingDragAmt > 0 then
+            local spd = Actor.stats and Actor.stats.attributes and Actor.stats.attributes.speed(self)
+            if spd then spd.modifier = (spd.modifier or 0) + pm_swingDragAmt end
+            pm_swingDragAmt = 0
+        end
+    end
     local now = core.getSimulationTime()
     local inWeaponStance = (Actor.getStance(self) == Actor.STANCE.Weapon)
 
@@ -1141,7 +1151,7 @@ local function onUpdate(dt)
 
         local plungeMult = 1.0
         if getBeta('enablePlungeAndLunge', true) and not isHandleHit then
-            local isAirborne = (Actor.isOnGround and not Actor.isOnGround(self))
+            local okGnd, onGnd = pcall(function() return Actor.isOnGround and Actor.isOnGround(self) end); local isAirborne = (okGnd and onGnd == false)
             local heightAdv = (self.position.z - entry.actor.position.z)
             if isAirborne or heightAdv >= 36.0 then
                 plungeMult = isAirborne and 1.22 or 1.15
@@ -1228,22 +1238,21 @@ return {
         WeaponCleave_Trigger = onCleaveTrigger,
         WeaponCleave_ShieldBlocked = onShieldBlocked,
         WeaponCleave_ReceiveDrag = function(data)
-            if data and data.spellId and core.magic.spells.records[data.spellId] then
-                local active = Actor.activeSpells(self)
-                if active then
-                    pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self }) end)
+            local slow = (data and data.slowAmount) or 12
+            local dur = (data and data.duration) or 1.0
+            local spd = Actor.stats and Actor.stats.attributes and Actor.stats.attributes.speed(self)
+            if spd and slow > 0 then
+                if pm_swingDragAmt > 0 then
+                    spd.modifier = (spd.modifier or 0) + pm_swingDragAmt
                 end
-                pm_hasActiveBurden = true
+                pm_swingDragAmt = math.min(60, slow)
+                spd.modifier = (spd.modifier or 0) - pm_swingDragAmt
+                pm_swingDragTimer = math.max(pm_swingDragTimer, dur)
             end
+            pm_hasActiveBurden = true
         end,
         PM_ReceiveWeaponBurden = function(data)
-            if not data or not data.spellId or not core.magic.spells.records[data.spellId] then return end
-            if pm_hasActiveBurden then return end
             pm_hasActiveBurden = true
-            local active = Actor.activeSpells(self)
-            if active then
-                pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self }) end)
-            end
         end,
         WeaponCleave_GrantRiposte = function(data)
             local dur = (data and data.duration) or 1.6

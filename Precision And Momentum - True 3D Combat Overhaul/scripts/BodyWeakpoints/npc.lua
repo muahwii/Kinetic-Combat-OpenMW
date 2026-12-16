@@ -347,7 +347,7 @@ local function resolveBodyZone(attack)
     if hitOffset then
         local zRatio = math.max(0.0, math.min(1.0, hitOffset.z / math.max(1.0, height)))
         if attack.attacker and attack.attacker:isValid() then
-            local atkIsAir = (types.Actor.isOnGround and not types.Actor.isOnGround(attack.attacker))
+            local okGnd, onGnd = pcall(function() return types.Actor.isOnGround and types.Actor.isOnGround(attack.attacker) end); local atkIsAir = (okGnd and onGnd == false)
             local atkElev = (attack.attacker.position.z - self.position.z)
             if atkIsAir or atkElev >= 36.0 then
                 zRatio = math.min(1.0, zRatio + (atkIsAir and 0.14 or 0.09))

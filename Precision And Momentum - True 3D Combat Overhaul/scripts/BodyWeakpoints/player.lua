@@ -951,12 +951,8 @@ return {
             bw_showMessage(L('leg_rooted'))
         end,
         BodyWeakpoints_ApplyHeadWeakness = function(data)
-            if data and data.spellId and core.magic.spells.records[data.spellId] then
-                local active = types.Actor.activeSpells(self)
-                if active then
-                    pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self }) end)
-                end
-            end
+            local fat = types.Actor.stats.dynamic.fatigue(self)
+            if fat then fat.current = math.max(0, fat.current - 12) end
         end,
         BodyWeakpoints_Notify = function(data)
             if data and data.msg then
