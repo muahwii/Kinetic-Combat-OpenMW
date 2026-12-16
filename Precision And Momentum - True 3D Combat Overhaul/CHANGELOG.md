@@ -2,9 +2,9 @@
 - **Claymore Swing Freeze & OpenMW 0.51/0.52 ActiveSpells Fix:** Replaced dynamic Actor.activeSpells:add() spell record creation during swing follow-through drag and limb debuffs with direct Lua stat modifiers (Speed modifier timers and fatigue drain), eliminating the C++ invalid map<K, T> key frame freeze on claymore swings.
 - **Hit-Spark VFX Mesh Fix:** Replaced missing magic_hit_shock.nif / magic_spark_shock.nif references with valid vanilla Morrowind impact effect meshes.
 ## v1.7.3
-- **Claymore Swing Freeze & OpenMW 0.51 Spell Record Fix:** Fixed an invalid spell record lookup (invalid map<K, T> key) when applying swing drag, weapon weight burden, and limb debuffs, and removed corrupted header prefixes and UTF-8 BOM bytes introduced in v1.7.2.
-## v1.7.3
-- **Claymore Swing Freeze & OpenMW 0.51 Spell Record Fix:** Fixed an invalid spell record lookup (invalid map<K, T> key) when applying swing drag, weapon weight burden, and limb debuffs, and removed corrupted header prefixes introduced in v1.7.2.
+- **Claymore Swing Freeze & OpenMW 0.51/0.52 ActiveSpells Fix:** Replaced dynamic Actor.activeSpells:add() spell record creation during swing follow-through drag and limb debuffs with direct Lua stat modifiers (Speed modifier timers and fatigue drain), eliminating the C++ invalid map<K, T> key frame freeze on claymore swings.
+- **Hit-Spark VFX & Header Cleanup:** Replaced missing magic_hit_shock.nif / magic_spark_shock.nif references with valid vanilla Morrowind impact meshes and stripped corrupted header prefixes/BOM bytes from v1.7.2.
+
 ## v1.7.2
 - **Mid-Air Arrow Slicing & Unarmed Catching:** Releasing a melee swing right as an incoming arrow, bolt, or thrown weapon reaches you deflects it out of mid-air with steel clash sparks and audio, while timing an unarmed Hand-to-Hand strike snatches the projectile directly into your inventory.
 - **Weapon Skill, Agility & Fatigue Deflection Rolls:** Deflection success scales with your active melee weapon skill, Agility, and current fatigue, with a configurable 20% chance for splintered shrapnel to graze you for half damage.
