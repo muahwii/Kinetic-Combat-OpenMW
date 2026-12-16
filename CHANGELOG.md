@@ -1,4 +1,6 @@
 ## v1.7.3
+- **Claymore Swing Freeze & OpenMW 0.51 Spell Record Fix:** Fixed an invalid spell record lookup (invalid map<K, T> key) when applying swing drag, weapon weight burden, and limb debuffs, and removed corrupted header prefixes and UTF-8 BOM bytes introduced in v1.7.2.
+## v1.7.3
 - **Claymore Swing Freeze & OpenMW 0.51 Spell Record Fix:** Fixed an invalid spell record lookup (invalid map<K, T> key) when applying swing drag, weapon weight burden, and limb debuffs, and removed corrupted header prefixes introduced in v1.7.2.
 ## v1.7.2
 - **Mid-Air Arrow Slicing & Unarmed Catching:** Releasing a melee swing right as an incoming arrow, bolt, or thrown weapon reaches you deflects it out of mid-air with steel clash sparks and audio, while timing an unarmed Hand-to-Hand strike snatches the projectile directly into your inventory.

@@ -1,4 +1,4 @@
-﻿local camera = require('openmw.camera')
+local camera = require('openmw.camera')
 local core = require('openmw.core')
 local I = require('openmw.interfaces')
 local input = require('openmw.input')
