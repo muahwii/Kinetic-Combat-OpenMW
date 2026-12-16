@@ -1,4 +1,4 @@
-﻿local pm_arrowDeflect = require('scripts.BodyWeakpoints.arrow_deflect')
+local pm_arrowDeflect = require('scripts.BodyWeakpoints.arrow_deflect')
 local pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local input = require('openmw.input')
 local self = require('openmw.self')
@@ -810,7 +810,6 @@ end
 I.Combat.addOnHitHandler(onHit)
 
 local function onParryFrameUpdate()
-            pm_arrowDeflect.update(dt)
     local st = types.Actor.getStance(self)
     local inWeapon = (st == types.Actor.STANCE.Weapon)
     local pressed = input.isActionPressed(input.ACTION.Use)
@@ -952,12 +951,11 @@ return {
             bw_showMessage(L('leg_rooted'))
         end,
         BodyWeakpoints_ApplyHeadWeakness = function(data)
-            if data and data.spellId then
-                types.Actor.activeSpells(self):add({
-                    id = data.spellId,
-                    effects = { 0 },
-                    caster = self,
-                })
+            if data and data.spellId and core.magic.spells.records[data.spellId] then
+                local active = types.Actor.activeSpells(self)
+                if active then
+                    pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self }) end)
+                end
             end
         end,
         BodyWeakpoints_Notify = function(data)

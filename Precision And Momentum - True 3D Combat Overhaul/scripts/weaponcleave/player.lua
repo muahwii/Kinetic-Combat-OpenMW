@@ -643,9 +643,7 @@ local function finishSwing()
     if not activeSwing then return end
     if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
         activeSwing.wallHit = true
-                activeSwing.blocked = true
-        finishSwing()
-        return
+        activeSwing.blocked = true
     end
     local w = activeSwing.weapon
     if activeSwing.wallHit then
@@ -676,6 +674,7 @@ end
 local function onCleaveTrigger(data)
     if not getSetting('enabled', true) then return end
 
+    local now = core.getSimulationTime()
     local weapon = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
     if isSingleTargetDragWeapon(weapon) then
         lastSwingStartTime = now
@@ -685,7 +684,6 @@ local function onCleaveTrigger(data)
     end
     if not isTwoHandedMeleeWeapon(weapon) and not pm_isOneHandCleaveWeapon(weapon) then return end
 
-    -- forward local
     if isStaffWeapon(weapon) and lastChargeDuration < 1.0 then
         if onShieldBlocked then onShieldBlocked() end
         return
@@ -694,8 +692,6 @@ local function onCleaveTrigger(data)
     if dmg <= 0 then return end
 
     pendingRelease = nil
-    pm_updateHandSting(dt)
-    local now = core.getSimulationTime()
     local window = getSetting('swingWindow', 0.40)
 
     if activeSwing and activeSwing.isWhiffStart and now < activeSwing.endTime then
@@ -826,10 +822,14 @@ local function pm_updateSlipAndEnemySwings(now)
             if math.abs(adx) <= 170 and math.abs(ady) <= 170 and math.abs(adz) <= 170 then
                 local dist = math.sqrt((adx * adx) + (ady * ady) + (adz * adz))
                 if dist <= 165 then
-                local attacking = animation.isPlaying(act, 'weapononehand')
-                    or animation.isPlaying(act, 'weapontwohand')
-                    or animation.isPlaying(act, 'weapontwowide')
-                    or animation.isPlaying(act, 'handtohand')
+                local function safeIsPlaying(a, g)
+                    local ok, res = pcall(animation.isPlaying, a, g)
+                    return ok and res
+                end
+                local attacking = safeIsPlaying(act, 'weapononehand')
+                    or safeIsPlaying(act, 'weapontwohand')
+                    or safeIsPlaying(act, 'weapontwowide')
+                    or safeIsPlaying(act, 'handtohand')
                 if attacking then
                     if not pm_enemySwingTracker[act.id] then
                         pm_enemySwingTracker[act.id] = now
@@ -984,9 +984,7 @@ local function onUpdate(dt)
     if not activeSwing then return end
     if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
         activeSwing.wallHit = true
-                activeSwing.blocked = true
-        finishSwing()
-        return
+        activeSwing.blocked = true
     end
 
     local maxExtraHits = pm_isOneHandCleaveWeapon(activeSwing.weapon) and 1 or getSetting('maxExtraHits', 4)
@@ -1230,12 +1228,16 @@ return {
         WeaponCleave_Trigger = onCleaveTrigger,
         WeaponCleave_ShieldBlocked = onShieldBlocked,
         WeaponCleave_ReceiveDrag = function(data)
-            if data and data.spellId then
-                Actor.activeSpells(self):add({ id = data.spellId, effects = { 0 } }); pm_hasActiveBurden = true
+            if data and data.spellId and core.magic.spells.records[data.spellId] then
+                local active = Actor.activeSpells(self)
+                if active then
+                    pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self }) end)
+                end
+                pm_hasActiveBurden = true
             end
         end,
-                PM_ReceiveWeaponBurden = function(data)
-            if not data or not data.spellId then return end
+        PM_ReceiveWeaponBurden = function(data)
+            if not data or not data.spellId or not core.magic.spells.records[data.spellId] then return end
             if pm_hasActiveBurden then return end
             pm_hasActiveBurden = true
             local active = Actor.activeSpells(self)

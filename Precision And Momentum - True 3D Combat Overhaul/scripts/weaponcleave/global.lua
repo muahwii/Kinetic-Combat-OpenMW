@@ -1,4 +1,4 @@
-﻿local types = require('openmw.types')
+local types = require('openmw.types')
 local world = require('openmw.world')
 local core = require('openmw.core')
 local util = require('openmw.util')
@@ -22,7 +22,7 @@ local function getDragSpell(stacks, slowPerStack)
     local slowAmount = math.max(0, math.floor(key * (slowPerStack or 12)))
     if slowAmount <= 0 then return nil end
     local cacheKey = tostring(key) .. '_' .. tostring(slowAmount)
-    if dragSpellIds[cacheKey] then return dragSpellIds[cacheKey] end
+    if dragSpellIds[cacheKey] and core.magic.spells.records[dragSpellIds[cacheKey]] then return dragSpellIds[cacheKey] end
     local draft = core.magic.spells.createRecordDraft({
         name = 'Cleave Follow-Through (' .. tostring(key) .. ')',
         type = core.magic.SPELL_TYPE.Spell,
@@ -37,7 +37,7 @@ local function getTraumaSpell(kind, mag, dur)
     local m = math.max(1, math.floor(mag or 10))
     local d = math.max(1, math.floor(dur or 8))
     local cacheKey = tostring(kind) .. '_' .. tostring(m) .. '_' .. tostring(d)
-    if traumaSpellIds[cacheKey] then return traumaSpellIds[cacheKey] end
+    if traumaSpellIds[cacheKey] and core.magic.spells.records[traumaSpellIds[cacheKey]] then return traumaSpellIds[cacheKey] end
     local effects = {}
     if kind == 'weapon_arm' then
         table.insert(effects, { id = core.magic.EFFECT_TYPE.DrainSkill, skill = 'longblade', range = core.magic.RANGE.Self, duration = d, magnitudeMin = m, magnitudeMax = m })
@@ -121,7 +121,7 @@ end
 local burdenSpellIds = {}
 local function getBurdenSpell(slowAmt)
     local m = math.min(18, math.max(1, math.floor(slowAmt or 6)))
-    if burdenSpellIds[m] then return burdenSpellIds[m] end
+    if burdenSpellIds[m] and core.magic.spells.records[burdenSpellIds[m]] then return burdenSpellIds[m] end
     local draft = core.magic.spells.createRecordDraft({
         name = 'Drawn Weapon Weight (' .. tostring(m) .. ')',
         type = core.magic.SPELL_TYPE.Spell,
@@ -156,12 +156,11 @@ return {
             end
         end,
         onSave = function()
-            return { dragSpellIds = dragSpellIds, traumaSpellIds = traumaSpellIds }
+            return {}
         end,
         onLoad = function(d)
             if world.setSimulationTimeScale then pcall(world.setSimulationTimeScale, 1.0) end
-            if d and d.dragSpellIds then dragSpellIds = d.dragSpellIds end
-            if d and d.traumaSpellIds then traumaSpellIds = d.traumaSpellIds end
+            dragSpellIds = {}; traumaSpellIds = {}; burdenSpellIds = {}
         end,
     },
     eventHandlers = {
