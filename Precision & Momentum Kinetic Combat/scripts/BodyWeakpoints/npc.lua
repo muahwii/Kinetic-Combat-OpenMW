@@ -437,10 +437,10 @@ local function onHit(attack)
         return
     end
 
-    if (pm_npcBetaFlags.enableSmartAI ~= false) and self.controls and (self.controls.use or 0) > 0 and (attack.damage.health or 0) > 0 then
+    if (pm_npcBetaFlags.enableSmartAI ~= false) and self.controls and (self.controls.use or 0) > 0 and (attack.damage.health or 0) >= 16 then
         self.controls.use = 0
         attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
-        pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 0.75)
+        pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 0.55)
         notifyPlayer(attack, 'Counter-Swing! Interrupted enemy windup!')
     end
     pm_applyNpcFootworkExposure(attack)
@@ -683,7 +683,7 @@ local function pm_updateSquadTactics()
     local pp = playerObj.position
     local pdx, pdy, pdz = pp.x - sp.x, pp.y - sp.y, pp.z - sp.z
     local pDistSq = pdx * pdx + pdy * pdy + pdz * pdz
-    if pDistSq <= 67600 and math.abs(pdz) <= 260 then
+    if pDistSq <= 24025 and math.abs(pdz) <= 160 then
         desiredDirection = rollAimTarget()
     end
     if pDistSq > 202500 then return end
@@ -882,7 +882,7 @@ local function pm_updateSquadTactics()
         if isFlanker then
             pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or (((math.floor(core.getSimulationTime() * 0.5) % 2) == 0) and 1 or -1))
             if pDist > 130 then pm_squadMove = 0.72 end
-        elseif hasShield or hasAlliedBackline then
+        elseif livingAllies > 0 and (hasShield or hasAlliedBackline) then
             if backlineThreatened then
                 pm_squadSprint = true
                 if pDist > 105 then pm_squadMove = 1 end
