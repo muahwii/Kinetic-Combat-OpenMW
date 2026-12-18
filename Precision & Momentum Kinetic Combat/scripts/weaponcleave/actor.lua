@@ -83,9 +83,9 @@ elseif wt == Weapon.TYPE.BluntOneHand then
 for _, slot in pairs(Actor.EQUIPMENT_SLOT) do
 local ok, item = pcall(function() return Actor.getEquipment(self, slot) end)
 if ok and item and item:isValid() and Armor.objectIsInstance(item) then
-local cond = types.Item.itemData(item).condition
-if cond and cond > 0 then
-types.Item.itemData(item).condition = math.max(0, math.floor(cond * 0.85))
+local iData = types.Item.itemData(item)
+if iData and iData.condition and iData.condition > 0 then
+iData.condition = math.max(0, math.floor(iData.condition * 0.85))
 end
 end
 end
@@ -115,8 +115,11 @@ if secondaryHits >= maxSecondary then break end
 if types.Player.objectIsInstance(actor) and actor.id ~= self.id and actor.id ~= attacker.id then
 local dx = actor.position.x - attacker.position.x
 local dy = actor.position.y - attacker.position.y
+local dz = math.abs(actor.position.z - attacker.position.z)
 local dist = math.sqrt(dx * dx + dy * dy)
-if dist <= maxRange then
+local aYaw = attacker.rotation:getYaw()
+local dot = (dist > 0.001) and ((dx * math.sin(aYaw) + dy * math.cos(aYaw)) / dist) or 1.0
+if dist <= maxRange and dz <= 110 and dot >= 0.45 then
 pm_lastNpcCleaveTime = now
 secondaryHits = secondaryHits + 1
 actor:sendEvent('WeaponCleave_NpcSecondaryHit', {
@@ -287,7 +290,12 @@ local function pm_pushActorAway(fromActor, dist)
         safeDist = math.max(0, hitDist - 22)
     end
     if safeDist >= 6 and self.teleport then
-        core.sendGlobalEvent('PM_PushActor', { actor = self.object, pos = self.position + (dir * safeDist) })
+        local dest = self.position + (dir * safeDist)
+        local okG, gRay = pcall(nearby.castRay, dest + util.vector3(0, 0, 48), dest - util.vector3(0, 0, 72), { ignore = self })
+        if okG and gRay and gRay.hit and gRay.hitPos then
+            dest = util.vector3(dest.x, dest.y, gRay.hitPos.z + 2)
+            core.sendGlobalEvent('PM_PushActor', { actor = self.object, pos = dest })
+        end
     end
     -- Environmental Wall-Pin & Corner Crushing when knocked into a wall/pillar
     if (betaFlags.enableHandleStrikes ~= false) and okRay and ray and ray.hit and step >= 22 and safeDist < (step * 0.65) then
@@ -342,12 +350,13 @@ local function pm_applyPoiseDamage(amount, attacker, impactPos)
     return false
 end
 
+local function pm_safeAnimPlaying(g) local ok, r = pcall(animation.isPlaying, self, g); return ok and r end
 local function pm_checkWindUpInterrupt(attacker, dmgVal, impactPos)
     if Actor.isDead(self) then return end
     local isWindingUp = (self.controls and (self.controls.use or 0) > 0)
-        or animation.isPlaying(self, 'weapononehand')
-        or animation.isPlaying(self, 'weapontwohand')
-        or animation.isPlaying(self, 'weapontwowide')
+        or pm_safeAnimPlaying('weapononehand')
+        or pm_safeAnimPlaying('weapontwohand')
+        or pm_safeAnimPlaying('weapontwowide')
     if isWindingUp and (dmgVal or 0) >= 8 then
         if self.controls then self.controls.use = 0 end
         pcall(animation.playBlended, self, 'hit1', { loops = 0, priority = animation.PRIORITY.Hit })
@@ -360,10 +369,10 @@ end
 local function pm_checkSpellCastInterrupt(attacker, forceDmg)
     if Actor.isDead(self) or (betaFlags.enableSmartAI == false) then return end
     local isCasting = (Actor.getStance(self) == Actor.STANCE.Spell)
-        or animation.isPlaying(self, 'spellcast')
-        or animation.isPlaying(self, 'spellself')
-        or animation.isPlaying(self, 'spelltarget')
-        or animation.isPlaying(self, 'spelltouch')
+        or pm_safeAnimPlaying('spellcast')
+        or pm_safeAnimPlaying('spellself')
+        or pm_safeAnimPlaying('spelltarget')
+        or pm_safeAnimPlaying('spelltouch')
     if not isCasting then return end
     local will = (Actor.stats and Actor.stats.attributes and Actor.stats.attributes.willpower(self).modified) or 40
     local threshold = 10 + (will * 0.18)
@@ -466,7 +475,7 @@ Combat.addOnHitHandler(function(attack)
                 pm_applyPoiseDamage(isTwoHandBlk and 26 or (isBluntBlk and 20 or 16), attack.attacker, self.position + util.vector3(0, 0, 88))
             end
         end
-    elseif remainingDmg <= 0 and hasShield() then
+    elseif remainingDmg <= 0 and hasShield() and attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon) then
         local wRec = (attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon)) and Weapon.record(attack.weapon) or nil
         local baseChip = (wRec and (wRec.slashMaxDamage or wRec.chopMaxDamage or wRec.thrustMaxDamage)) or 12
         remainingDmg = math.max(4, math.floor(baseChip * 0.55))
@@ -518,10 +527,6 @@ Combat.addOnHitHandler(function(attack)
             local bonusPen = math.max(1, math.floor((targetAr * armorPen * 0.65) + (remainingDmg * armorPen * 0.35) + 0.5))
             remainingDmg = remainingDmg + bonusPen
         end
-        attack.damage.health = remainingDmg
-        if fatigueBonus > 0 then
-            attack.damage.fatigue = (attack.damage.fatigue or 0) + fatigueBonus
-        end
         local is1H = attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon) and (Weapon.record(attack.weapon).type == Weapon.TYPE.ShortBladeOneHand or Weapon.record(attack.weapon).type == Weapon.TYPE.LongBladeOneHand or Weapon.record(attack.weapon).type == Weapon.TYPE.BluntOneHand or Weapon.record(attack.weapon).type == Weapon.TYPE.AxeOneHand); local heavyArmorStopped = (not is1H) and (targetAr >= 35) and (remainingDmg < (targetAr * 0.65))
                         if isNpcAttacker and attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon) then
             local wtNpc = Weapon.record(attack.weapon).type
@@ -558,6 +563,8 @@ Combat.addOnHitHandler(function(attack)
                 attack.attacker:sendEvent('WeaponCleave_Parried', { fatigueDrain = 5 })
             end
         end
+        attack.damage.health = remainingDmg
+        if fatigueBonus > 0 then attack.damage.fatigue = (attack.damage.fatigue or 0) + fatigueBonus end
         local hitPos3D = self.position + util.vector3(0, 0, 90)
         if targetAr >= 35 then
             pm_fx(hitPos3D, 'plate', false)

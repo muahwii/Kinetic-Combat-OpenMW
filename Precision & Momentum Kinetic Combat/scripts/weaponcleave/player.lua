@@ -1290,6 +1290,7 @@ return {
         PM_ReceiveWeaponBurden = function(data)
             pm_hasActiveBurden = true
         end,
+        WeaponCleave_Parried = function(data) local f = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(self); if f then f.current = math.max(0, f.current - ((data and data.fatigueDrain) or 5)) end end,
         WeaponCleave_GrantRiposte = function(data)
             local dur = (data and data.duration) or 1.6
             riposteExpiresAt = core.getSimulationTime() + dur
