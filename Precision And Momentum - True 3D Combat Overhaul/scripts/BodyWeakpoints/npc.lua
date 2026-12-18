@@ -662,9 +662,15 @@ local function pm_updateSquadTactics()
         return
     end
 
+    if types.Actor.getStance(self) == types.Actor.STANCE.Nothing then
+        return
+    end
     local okAi, aiIface = pcall(function() return require('openmw.interfaces').AI end)
-    local okCt, combatTarget = pcall(function() return okAi and aiIface and aiIface.getActiveTarget and aiIface.getActiveTarget('Combat') or nil end)
-    if not okCt then combatTarget = nil end
+    local okPkg, activePkg = pcall(function() return okAi and aiIface and aiIface.getActivePackage and aiIface.getActivePackage() or nil end)
+    if not okPkg or not activePkg or activePkg.type ~= 'Combat' then
+        return
+    end
+    local combatTarget = activePkg.target
     if not combatTarget or not combatTarget:isValid() or not types.Player.objectIsInstance(combatTarget) then
         return
     end
