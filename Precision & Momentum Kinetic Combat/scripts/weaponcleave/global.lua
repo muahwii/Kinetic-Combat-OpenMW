@@ -74,8 +74,8 @@ end
 local function spawnHitReactionSparks(pos, scale)
     if not pos or not world.vfx or type(world.vfx.spawn) ~= 'function' then return end
     local s = scale or 0.75
-    pcall(world.vfx.spawn, 'meshes\\e\\magic_hit_shock.nif', pos, { scale = s })
-    pcall(world.vfx.spawn, 'meshes\\e\\magic_spark_shock.nif', pos + util.vector3(0, 0, 4), { scale = s * 0.85 })
+    pcall(world.vfx.spawn, 'meshes/e/magic_hit_dst.nif', pos, { scale = s })
+    pcall(world.vfx.spawn, 'meshes/e/magic_hit_f.nif', pos + util.vector3(0, 0, 4), { scale = s * 0.85 })
 end
 
 local function onKineticFX(data)
