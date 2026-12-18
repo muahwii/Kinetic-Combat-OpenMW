@@ -747,23 +747,7 @@ local function onHit(attack)
             core.sendGlobalEvent('PM_ApplyTraumaSpell', { target = self, kind = tKind, magnitude = 8, duration = 7 })
         end
     end
-        -- Dark & Darker style top-rim overhead bypass when player blocks a Chop/high hit with a shield
-    if attack and attack.successful and ((attack.damage and attack.damage.health) or 0) <= 0 then
-        local pShield = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
-        if pShield and pShield:isValid() and types.Armor.objectIsInstance(pShield) and types.Armor.record(pShield).type == types.Armor.TYPE.Shield then
-            local isHighOverhead = (attack.type == I.Combat.ATTACK_TYPE.Chop) or (hitOffset and hitOffset.z and (hitOffset.z >= 92 or hitOffset.z <= 42))
-            if isHighOverhead and attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
-                local wR = types.Weapon.record(attack.weapon)
-                local rawTop = (wR and (wR.chopMaxDamage or wR.slashMaxDamage or 12)) or 12
-                local pBlk = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
-                local slipFrac = math.max(0.15, 0.50 - (pBlk * 0.003))
-                if attack.damage then
-                    attack.damage.health = math.max(2, math.floor(rawTop * slipFrac))
-                end
-                core.sendGlobalEvent('PM_KineticFX', { pos = self.position + util.vector3(0, 0, 102), fxType = 'shield_skim', sparks = true, hitstop = false })
-            end
-        end
-    end
+
         local isBackHit = false
     if attack.attacker and attack.attacker:isValid() then
         local dxB, dyB = attack.attacker.position.x - self.position.x, attack.attacker.position.y - self.position.y
@@ -918,10 +902,6 @@ return {
 
         onInactive = function()
             setBlindOverlay(false)
-            if appliedLegSpeedPenalty > 0 then local spd = types.Actor.stats.attributes.speed(self); if spd then spd.modifier = (spd.modifier or 0) + appliedLegSpeedPenalty end end
-            appliedLegSpeedPenalty = (data and data.appliedLegSpeedPenalty) or 0
-            legRootTimer = (data and data.legRootTimer) or 0
-            if legRootTimer <= 0 and appliedLegSpeedPenalty > 0 then local spd = types.Actor.stats.attributes.speed(self); if spd then spd.modifier = (spd.modifier or 0) + appliedLegSpeedPenalty end; appliedLegSpeedPenalty = 0 end
         end,
 
         onSave = function()

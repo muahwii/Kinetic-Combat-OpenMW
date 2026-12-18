@@ -927,7 +927,18 @@ return {
             end
 
             if types.Actor.isDead(self) then return end
-
+            local pm_inCombat = (types.Actor.getStance(self) ~= types.Actor.STANCE.Nothing)
+            if pm_inCombat then
+                local okAi, aiIface = pcall(function() return require('openmw.interfaces').AI end)
+                local okPkg, pkg = pcall(function() return okAi and aiIface and aiIface.getActivePackage and aiIface.getActivePackage() or nil end)
+                pm_inCombat = (okPkg and pkg and pkg.type == 'Combat' and pkg.target and pkg.target:isValid() and types.Player.objectIsInstance(pkg.target)) and true or false
+            end
+            if not pm_inCombat then
+                pm_squadMove = 0; pm_squadSide = 0; pm_squadSprint = false; pm_retreatYaw = nil; pm_isBacklineHealer = false; pm_isBacklineCaster = false; desiredDirection = nil
+                return
+            end
+            timer = timer + dt
+            if timer >= TARGET_INTERVAL then timer = 0; pm_updateSquadTactics() end
             if pm_npcBetaFlags.enableSmartAI ~= false then
                 if pm_isBacklineHealer then
                     if types.Actor.getStance(self) ~= types.Actor.STANCE.Spell then
@@ -1034,12 +1045,9 @@ return {
             pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 1.4)
         end,
         BodyWeakpoints_ApplyHeadWeakness = function(data)
-            if data and data.spellId then
-                types.Actor.activeSpells(self):add({
-                    id = data.spellId,
-                    effects = { 0 },
-                    caster = self.object,
-                })
+            if data and data.spellId and core.magic.spells.records[data.spellId] then
+                local active = types.Actor.activeSpells(self)
+                if active then pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self.object }) end) end
             end
         end,
     }
