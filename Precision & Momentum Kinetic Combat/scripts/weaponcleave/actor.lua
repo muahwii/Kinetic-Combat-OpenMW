@@ -80,15 +80,7 @@ return 1.0, 0, 0.0
 elseif isStaff then
 return 1.0, 8, 0.0
 elseif wt == Weapon.TYPE.BluntOneHand then
-for _, slot in pairs(Actor.EQUIPMENT_SLOT) do
-local ok, item = pcall(function() return Actor.getEquipment(self, slot) end)
-if ok and item and item:isValid() and Armor.objectIsInstance(item) then
-local iData = types.Item.itemData(item)
-if iData and iData.condition and iData.condition > 0 then
-iData.condition = math.max(0, math.floor(iData.condition * 0.85))
-end
-end
-end
+core.sendGlobalEvent('PM_ChipArmorCondition', { actor = self.object, multiplier = 0.85 })
 return 1.0, 4, 0.0
 end
 return 1.0, 0, 0.0

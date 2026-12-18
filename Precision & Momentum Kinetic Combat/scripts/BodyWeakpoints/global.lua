@@ -98,6 +98,20 @@ return {
         end,
     },
     eventHandlers = {
+        PM_ChipArmorCondition = function(data)
+            if not data or not data.actor or not data.actor:isValid() then return end
+            local mult = data.multiplier or 0.85
+            local eq = types.Actor.getEquipment(data.actor)
+            if not eq then return end
+            for _, item in pairs(eq) do
+                if item and item:isValid() and types.Armor.objectIsInstance(item) then
+                    local okD, iData = pcall(types.Item.itemData, item)
+                    if okD and iData and iData.condition and iData.condition > 0 then
+                        iData.condition = math.max(0, math.floor(iData.condition * mult))
+                    end
+                end
+            end
+        end,
         BodyWeakpoints_Disarm = onDisarmActor,
         BodyWeakpoints_RequestBurden = onLegBurden,
         BodyWeakpoints_RequestHeadWeakness = onHeadWeakness,

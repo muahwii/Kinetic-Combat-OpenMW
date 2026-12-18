@@ -706,7 +706,7 @@ local function pm_updateSquadTactics()
                             end
                         end
                     end
-                    if isHealerRole then break end
+                    if isHealerRole and (livingAllies > 0 or #injuredAllies > 0) then break end
                 end
             end)
         end
@@ -772,7 +772,7 @@ local function pm_updateSquadTactics()
     local hasMana = mag and (mag.current >= 15)
 
 
-    if isHealerRole then
+    if isHealerRole and (livingAllies > 0 or #injuredAllies > 0) then
         pm_isBacklineHealer = true
         pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
         if not pm_healerSpellChecked then
@@ -792,13 +792,9 @@ local function pm_updateSquadTactics()
                 end
             end)
         end
-        if pDist < 260 then
-            if nearestFrontAllyPos then
-                pm_retreatYaw = math.atan2(nearestFrontAllyPos.x - sp.x, nearestFrontAllyPos.y - sp.y)
-            else
-                pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
-            end
-        elseif pDist > 400 then
+        if pDist < 380 then
+            pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
+        elseif pDist > 560 then
             pm_squadMove = 1
         end
         pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
@@ -825,13 +821,9 @@ local function pm_updateSquadTactics()
         if pm_isRecoveringMana then
             pm_isBacklineHealer = true
             pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
-            if pDist < 280 then
-                if nearestFrontAllyPos then
-                    pm_retreatYaw = math.atan2(nearestFrontAllyPos.x - sp.x, nearestFrontAllyPos.y - sp.y)
-                else
-                    pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
-                end
-            elseif pDist > 420 then
+            if pDist < 380 then
+                pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
+            elseif pDist > 560 then
                 pm_squadMove = 1
             end
             local nowSim = core.getSimulationTime()
@@ -857,13 +849,9 @@ local function pm_updateSquadTactics()
                     end
                 end)
             end
-            if pDist < 240 then
-                if nearestFrontAllyPos then
-                    pm_retreatYaw = math.atan2(nearestFrontAllyPos.x - sp.x, nearestFrontAllyPos.y - sp.y)
-                else
-                    pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
-                end
-            elseif pDist > 420 then
+            if pDist < 360 then
+                pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
+            elseif pDist > 560 then
                 pm_squadMove = 1
             else
                 pm_squadMove = 0
@@ -959,8 +947,8 @@ return {
                         self.controls.sideMovement = 0
                         self.controls.use = 0
                     else
-                        if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
-                        if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide * 0.72 end
+                        self.controls.movement = pm_squadMove or 0
+                        self.controls.sideMovement = (pm_squadSide or 0) * 0.72
                         self.controls.use = 0
                     end
                     return
@@ -982,8 +970,8 @@ return {
                         self.controls.use = (pm_casterChannelTimer <= 0.25) and 1 or 0
                         return
                     else
-                        if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
-                        if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide * 0.72 end
+                        self.controls.movement = pm_squadMove or 0
+                        self.controls.sideMovement = (pm_squadSide or 0) * 0.72
                     end
                 elseif (self.controls.use or 0) == 0 then
                     if pm_squadSprint and (pm_squadSide or 0) == 0 then self.controls.run = true end

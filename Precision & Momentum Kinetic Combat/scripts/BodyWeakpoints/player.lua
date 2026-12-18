@@ -487,16 +487,7 @@ local function pm_playerHasAnyBodyArmor()
 end
 
 local function pm_chipPlayerArmor(multiplier)
-    local eq = types.Actor.getEquipment(self)
-    if not eq then return end
-    for _, item in pairs(eq) do
-        if item and item:isValid() and types.Armor.objectIsInstance(item) then
-            local data = types.Item.itemData(item)
-            if data and data.condition and data.condition > 0 then
-                data.condition = math.max(0, math.floor(data.condition * multiplier))
-            end
-        end
-    end
+    core.sendGlobalEvent('PM_ChipArmorCondition', { actor = self.object, multiplier = multiplier })
 end
 
 local function pm_applyIncomingKineticRulesAndCap(attack)
