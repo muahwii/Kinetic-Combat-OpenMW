@@ -1,5 +1,6 @@
 local onShieldBlocked
 local consumeRiposteMult
+local activeSwing = nil
 local I = require('openmw.interfaces')
 local function pm_getNativeFlickMult() if I.OpenMWNative and I.OpenMWNative.getMouseVelocity then local v=I.OpenMWNative.getMouseVelocity(); local spd=(v and v.peakSpeed) or 0; if spd > 900 then local mult = 1.0 + math.min(0.20, (spd - 900) / 13000.0); if I.OpenMWNative.setOverlayBanner then I.OpenMWNative.setOverlayBanner(string.format("KINETIC FLICK! %.0f px/s (+%.0f%% DMG)", spd, (mult-1)*100), 1400) end; return mult end end return 1.0 end
 local function pm_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end
@@ -105,12 +106,6 @@ local pm_lastBetaSync = 0
 
 local function pm_syncBetaFlagsToActors(now)
     if (now - pm_lastBetaSync) < 1.0 then return end
-pcall(function()
-    settings:subscribe(async:callback(function()
-        pm_lastFlagSyncTime = -99
-        pm_syncBetaFlagsToActors(core.getSimulationTime())
-    end))
-end)
     pm_lastBetaSync = now
     local flags = {
         enableBladeClash = getBeta('enableBladeClash', true),
@@ -179,7 +174,6 @@ local TWO_HAND_ANIM_GROUPS = {
     'weapononehand',
 }
 
-local activeSwing = nil
 local wasAttackHeld = false
 local wasInWeaponStance = false
 local stanceReadyTime = 0
@@ -236,7 +230,7 @@ local function getReach(weapon)
     return (BASE_REACH * ((rec and rec.reach) or 1.0)) + buffer
 end
 
- function isTwoHandedMeleeWeapon(weapon)
+local function isTwoHandedMeleeWeapon(weapon)
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
         return false
     end
@@ -378,8 +372,10 @@ local function getArmorPenPowerMult(wt)
 end
 
 local function getSweetSpotProfile(weapon, dist, maxRange, isFirstTarget)
+    if pm_isDaggerWeaponPlayer(weapon) and lastChargeDuration >= PM_DAGGER_MIN_HOLD_PLAYER then
+        return 1.15, 0, 0.30
+    end
     if not getSetting('sweetSpotsEnabled', true) then
-    if pm_isDaggerWeaponPlayer(weapon) and lastChargeDuration >= PM_DAGGER_MIN_HOLD_PLAYER then return 1.15, 0, 0.30 end
         return 1.0, 0, 0.0
     end
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
@@ -489,6 +485,7 @@ local function pm_getFatigueFormFactor()
     return math.max(0.0, ratio / 0.25)
 end
 local pm_stingTimer = 0
+local pm_stingDuration = 0.16
 local pm_stingPitch = 0
 local pm_stingRoll  = 0
 
@@ -743,7 +740,7 @@ local function onCleaveTrigger(data)
         local bestDist   = maxRange1H + 1
 
         for _, actor in ipairs(nearby.actors) do
-            if actor:isValid() and actor.id ~= self.id and actor.id ~= data.primaryTargetId then
+            if actor:isValid() and actor.id ~= self.id and actor.id ~= data.primaryTargetId and not pm_isProtectedAllyInCombat(actor) then
                 local isAlive = true
                 local okDead, deadVal = pcall(function() return Actor.isDead(actor) end)
                 if okDead and deadVal then isAlive = false end
@@ -1026,9 +1023,6 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             if isAirborne or heightAdv >= 36.0 then
                 plungeMult = isAirborne and 1.22 or 1.15
                 fatigueBonus = fatigueBonus + (isAirborne and 12 or 7)
-                if isFirstTargetOfSwing and getBeta('enableMomentumPoise', true) then
-                    pm_momentumStacks = math.min(4, pm_momentumStacks + 1)
-                end
             end
             local fwdMove = (self.controls and self.controls.movement) or 0
             if fwdMove > 0.5 then
@@ -1252,7 +1246,11 @@ local function reset()
         pm_swingDragAmt = 0
     end
     pm_swingDragTimer = 0
-    pm_momentumStacks = 0; pm_slipCounterUntil = 0
+    pm_momentumStacks = 0; pm_slipCounterUntil = 0; pm_slipCooldownUntil = 0
+    pm_lastSwingEndTime = -10
+    pm_enemySwingTracker = {}
+    pm_stingTimer = 0
+    if camera and camera.setExtraPitch and camera.setExtraRoll then pcall(camera.setExtraPitch, 0); pcall(camera.setExtraRoll, 0) end
     activeSwing = nil
     wasAttackHeld = false
     wasInWeaponStance = false

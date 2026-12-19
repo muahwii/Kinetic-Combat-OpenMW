@@ -915,10 +915,12 @@ return {
             appliedLegSpeedPenalty = (data and data.appliedLegSpeedPenalty) or 0
             legRootTimer = (data and data.legRootTimer) or 0
             if legRootTimer <= 0 and appliedLegSpeedPenalty > 0 then local spd = types.Actor.stats.attributes.speed(self); if spd then spd.modifier = (spd.modifier or 0) + appliedLegSpeedPenalty end; appliedLegSpeedPenalty = 0 end
+            clearHeadDebuff(false)
             headDebuffTimer = 0
             appliedHeadIntDmg = (data and data.appliedHeadIntDmg) or 0
             appliedHeadAgiDmg = (data and data.appliedHeadAgiDmg) or 0
             if data and data.headDebuffTimer and data.headDebuffTimer > 0 then
+                clearHeadDebuff(false)
                 applyHeadDebuff(data.headDebuffTimer, true)
             else
                 clearHeadDebuff(false)

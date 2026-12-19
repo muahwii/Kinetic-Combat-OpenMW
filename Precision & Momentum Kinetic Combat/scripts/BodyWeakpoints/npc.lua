@@ -706,7 +706,7 @@ local function pm_updateSquadTactics()
                             end
                         end
                     end
-                    if isHealerRole and (livingAllies > 0 or #injuredAllies > 0) then break end
+                    if isHealerRole then break end
                 end
             end)
         end
@@ -863,7 +863,7 @@ local function pm_updateSquadTactics()
             end
             pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
         end
-    else
+    elseif isUsingMelee() then
         local leftItem = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
         local hasShield = leftItem and leftItem:isValid() and types.Armor.objectIsInstance(leftItem) and types.Armor.record(leftItem).type == types.Armor.TYPE.Shield
         local isFlanker = (clsLower == 'thief' or clsLower == 'assassin' or clsLower == 'nightblade' or clsLower == 'acrobat' or clsLower == 'agent' or clsLower == 'rogue')
@@ -937,7 +937,7 @@ return {
                         local diffY = pm_retreatYaw - curY
                         while diffY > math.pi do diffY = diffY - (2 * math.pi) end
                         while diffY < -math.pi do diffY = diffY + (2 * math.pi) end
-                        self.controls.yawChange = math.max(-0.18, math.min(0.18, diffY * 0.35))
+                        self.controls.yawChange = math.max(-3.5 * dt, math.min(3.5 * dt, diffY * 6.0 * dt))
                         self.controls.movement = 1
                         self.controls.run = true
                         self.controls.use = 0
@@ -958,7 +958,7 @@ return {
                         local diffY = pm_retreatYaw - curY
                         while diffY > math.pi do diffY = diffY - (2 * math.pi) end
                         while diffY < -math.pi do diffY = diffY + (2 * math.pi) end
-                        self.controls.yawChange = math.max(-0.18, math.min(0.18, diffY * 0.35))
+                        self.controls.yawChange = math.max(-3.5 * dt, math.min(3.5 * dt, diffY * 6.0 * dt))
                         self.controls.movement = 1
                         self.controls.run = true
                         self.controls.use = 0

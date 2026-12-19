@@ -1,8 +1,17 @@
+## v2.0.7
+- Fixed disarmed and unarmed NPCs circling or backing away instead of letting vanilla hand-to-hand, weapon pickup, or flee AI run.
+- Fixed charged dagger precision strikes (1.15x damage and 30% armor penetration) not triggering when weapon sweet spots were enabled.
+- Fixed one-handed cleave sweeps hitting friendly companions and followers.
+- Fixed plunging strikes awarding double momentum stacks on a single hit.
+- Fixed player Intelligence and Agility concussion penalties stacking twice when loading a save while concussed.
+- Fixed undefined ally variables during NPC healer spell detection and scaled NPC retreat turning speed by frame delta time.
+- Removed unused dynamic spell record creation on weapon drag/burden and eliminated a per-second settings subscription leak.
+
 ## v1.8.0
 - **1H Swords & Melee Weapons vs. Low/Aquatic Creatures:** Enabled 3D swing sweep detection for 1H melee weapons with a 0.04s double-hit grace window, expanded vertical hitbox tolerance, and shoreline/water-surface line-of-sight handling so swings reliably connect on mudcrabs, slaughterfish, and dreugh.
-- **Oversized & Aerial Creature Hitboxes:** Widened outer-skin bounding-box radius cap for large creatures (Netches, Ogrims, Centurions, Daedroth) and expanded vertical pitch tracking up to ±77° for hovering Cliff Racers and underwater targets.
+- **Oversized & Aerial Creature Hitboxes:** Widened outer-skin bounding-box radius cap for large creatures (Netches, Ogrims, Centurions, Daedroth) and expanded vertical pitch tracking up to Â±77Â° for hovering Cliff Racers and underwater targets.
 - **Player Defense, Limb Trauma & Save/Load Persistence:** Restored shield top-rim overhead bypass, left-arm armor dent tracking, stowed/back-shield damage mitigation, enemy armor penetration against player armor zones, leg-root speed persistence across save/load, and bound-weapon disarm protection.
-- **NPC Caster, Squad AI & Performance:** Guarded squad/caster tactics behind active combat, stopped healers from double-casting after group heals, allowed offensive casters to re-select affordable spells when low on magicka, cached nearby combatant scans to eliminate O(N²) crowd loops, and persisted generated spell records across save/load.
+- **NPC Caster, Squad AI & Performance:** Guarded squad/caster tactics behind active combat, stopped healers from double-casting after group heals, allowed offensive casters to re-select affordable spells when low on magicka, cached nearby combatant scans to eliminate O(NÂ²) crowd loops, and persisted generated spell records across save/load.
 - **Projectile Catching & Hitstop Stability:** Restricted unarmed bow-attack catches to thrown weapons/ammo, fixed swing-drag slowAmount scaling, and switched micro-hitstop unlocks to wall-clock real time.
 ## v1.7.5
 - **Non-Combat & Sneaking NPC Backing Fix:** Fixed squad spacing logic so peaceful, sneaking, or pacified NPCs no longer back or sprint away when you walk up to them outside of active combat.
@@ -20,7 +29,7 @@
 - **Mid-Swing Feint / Cancel via Ready Weapon:** Pressing Ready Weapon during a windup or the opening frames of a swing cleanly aborts the attack for 6 fatigue, letting you cancel swings before hitting walls or allies without extra keybinds.
 - **Airborne, High-Ground & Vertical Look-Pitch Strikes:** Attacking while airborne (+22% damage, +12 fatigue shock) or from higher elevation (+15% damage, +7 fatigue shock) adds downward momentum, while looking upward or downward dynamically biases 3D hit detection toward the target's head or legs.
 - **Directional Footwork Leverage (Forward Step-In & Backpedal):** Stepping forward into a swing adds +12% impact damage and +8 fatigue shock, while swinging while retreating reduces leverage by 10%.
-- **Combo Rhythm Cadence & Rotational Swing Torque:** Chaining follow-up swings within 0.15sâ€“0.65s after a swing finishes grants +10% rhythm damage and +6 poise shock, and sweeping your camera horizontally into a swing adds up to +15% rotational torque bonus.
+- **Combo Rhythm Cadence & Rotational Swing Torque:** Chaining follow-up swings within 0.15sÃ¢â‚¬â€œ0.65s after a swing finishes grants +10% rhythm damage and +6 poise shock, and sweeping your camera horizontally into a swing adds up to +15% rotational torque bonus.
 - **Sweet-Spot Follow-Through & Shield-Block Batter:** Clean outer sweet-spot hits preserve +15% extra cleave carry-through, and heavy blows against raised shields transfer blunt stamina shock and knockback to the blocker.
 - **Counter-Swing Interrupts & Guard-Crushed Disarms:** Striking an enemy mid-windup interrupts their attack and staggers them, while hitting the arm of a stamina-depleted opponent deterministically disarms them with lateral weapon scatter and metallic clatter.
 - **Squad Shield-Wall, Line-Replacement, Backline Caster & Healer AI:** Shield-bearing frontliners form a semi-circle shield wall to box the player in and slide into open gaps when allies fall, rogues circle-strafe toward your rear backstab cone, healers hang back behind the shield line to pulse group heals for injured teammates, and offensive casters hold behind the wall to select and channel offensive spells while they have magicka.

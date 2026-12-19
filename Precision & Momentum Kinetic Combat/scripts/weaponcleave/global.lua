@@ -61,8 +61,7 @@ local function onApplySwingDrag(data)
     if not data or not data.player or not data.player:isValid() then return end
     local stacks = math.min(4, math.max(1, data.extraHits or 1))
     local slowAmt = math.max(1, math.floor(stacks * (data.slowPerStack or 12)))
-    local spellId = getDragSpell(stacks, data.slowPerStack)
-    data.player:sendEvent('WeaponCleave_ReceiveDrag', { spellId = spellId, slowAmount = slowAmt, duration = 1.0 })
+    data.player:sendEvent('WeaponCleave_ReceiveDrag', { slowAmount = slowAmt, duration = 1.0 })
 end
 
 local function onApplyTraumaSpell(data)
@@ -136,8 +135,7 @@ end
 
 local function onSetWeaponBurden(data)
     if not data or not data.player or not data.player:isValid() then return end
-    local spellId = getBurdenSpell(data.slowAmt)
-    if spellId then data.player:sendEvent('PM_ReceiveWeaponBurden', { spellId = spellId }) end
+    data.player:sendEvent('PM_ReceiveWeaponBurden', { slowAmt = data.slowAmt })
 end
 
 local function onPushActor(data)

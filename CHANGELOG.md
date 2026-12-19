@@ -1,4 +1,4 @@
-## v2.0.6
+## v2.0.7
 - Fixed disarmed and unarmed NPCs circling or backing away instead of letting vanilla hand-to-hand, weapon pickup, or flee AI run.
 - Fixed charged dagger precision strikes (1.15x damage and 30% armor penetration) not triggering when weapon sweet spots were enabled.
 - Fixed one-handed cleave sweeps hitting friendly companions and followers.
@@ -24,7 +24,7 @@
 - **Mid-Swing Feint / Cancel via Ready Weapon:** Pressing Ready Weapon during a windup or the opening frames of a swing cleanly aborts the attack for 6 fatigue, letting you cancel swings before hitting walls or allies without extra keybinds.
 - **Airborne, High-Ground & Vertical Look-Pitch Strikes:** Attacking while airborne (+22% damage, +12 fatigue shock) or from higher elevation (+15% damage, +7 fatigue shock) adds downward momentum, while looking upward or downward dynamically biases 3D hit detection toward the target's head or legs.
 - **Directional Footwork Leverage (Forward Step-In & Backpedal):** Stepping forward into a swing adds +12% impact damage and +8 fatigue shock, while swinging while retreating reduces leverage by 10%.
-- **Combo Rhythm Cadence & Rotational Swing Torque:** Chaining follow-up swings within 0.15sÃ¢â‚¬â€œ0.65s after a swing finishes grants +10% rhythm damage and +6 poise shock, and sweeping your camera horizontally into a swing adds up to +15% rotational torque bonus.
+- **Combo Rhythm Cadence & Rotational Swing Torque:** Chaining follow-up swings within 0.15sÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“0.65s after a swing finishes grants +10% rhythm damage and +6 poise shock, and sweeping your camera horizontally into a swing adds up to +15% rotational torque bonus.
 - **Sweet-Spot Follow-Through & Shield-Block Batter:** Clean outer sweet-spot hits preserve +15% extra cleave carry-through, and heavy blows against raised shields transfer blunt stamina shock and knockback to the blocker.
 - **Counter-Swing Interrupts & Guard-Crushed Disarms:** Striking an enemy mid-windup interrupts their attack and staggers them, while hitting the arm of a stamina-depleted opponent deterministically disarms them with lateral weapon scatter and metallic clatter.
 - **Squad Shield-Wall, Line-Replacement, Backline Caster & Healer AI:** Shield-bearing frontliners form a semi-circle shield wall to box the player in and slide into open gaps when allies fall, rogues circle-strafe toward your rear backstab cone, healers hang back behind the shield line to pulse group heals for injured teammates, and offensive casters hold behind the wall to select and channel offensive spells while they have magicka.
