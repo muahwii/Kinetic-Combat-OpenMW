@@ -738,7 +738,7 @@ local function onHit(attack)
             pm_playerZoneDents[dentKey] = math.min((slotAR * 0.40), curDent + math.max(1, math.floor(inc * 0.18)))
         elseif zone ~= 'torso' and math.random() <= 0.28 then
             local tKind = (zone == 'arm') and 'weapon_arm' or ((zone == 'legs') and 'leg' or 'head')
-            core.sendGlobalEvent('PM_ApplyTraumaSpell', { target = self, kind = tKind, magnitude = 8, duration = 7 })
+            core.sendGlobalEvent('PM_ApplyTraumaSpell', { target = self.object, kind = tKind, magnitude = 8, duration = 7 })
         end
     end
 
@@ -788,7 +788,7 @@ local function onHit(attack)
         return
     end
 
-    local procOk = (zone == 'head') and (math.random(1, 100) <= 38) or rollProcSuccess(zone)
+    local procOk = rollProcSuccess(zone)
     if not canTriggerWeakpointProc() or not procOk then
         bw_playGlanceFeedback(zone, false)
         return
