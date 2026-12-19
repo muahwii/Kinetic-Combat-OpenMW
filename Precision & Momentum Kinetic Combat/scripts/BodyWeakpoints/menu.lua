@@ -54,7 +54,7 @@ I.Settings.registerGroup({
         { key = 'headIntPenalty', renderer = 'number', name = 'Concussion Intelligence Drain', description = 'Temporary Intelligence reduction applied during a headshot concussion.', default = 15, argument = { integer = true, min = 0, max = 100 } },
         { key = 'headDuration', renderer = 'number', name = 'Concussion Duration (s)', description = 'Duration in seconds of headshot concussion vision blur and Blind (with 10s ear-ringing Sound).', default = 4.0, argument = { min = 1.0, max = 20.0 } },
         { key = 'headBlindAlpha', renderer = 'number', name = 'Concussion Vision Blur Opacity', description = 'Screen vignette opacity (0.0 to 1.0) during a headshot concussion.', default = 0.55, argument = { min = 0.0, max = 1.0 } },
-        { key = 'headSwingLockout', renderer = 'number', name = 'Concussion Swing Lockout (s)', description = 'Brief attack recovery stagger applied when concussed by a heavy head blow.', default = 0.65, argument = { min = 0.0, max = 3.0 } },
+        { key = 'headSwingLockout', renderer = 'number', name = 'Headshot Lockout Swings', description = 'Number of subsequent incoming hits prevented from chaining repeat headshots after a head hit.', default = 2, argument = { integer = true, min = 0, max = 5 } },
     },
 })
 

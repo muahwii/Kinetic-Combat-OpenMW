@@ -1013,17 +1013,21 @@ return {
 
         onInactive = clearHeadDebuff,
         onSave = function()
-            clearHeadDebuff()
             return {
                 zoneDents = pm_zoneDents,
                 traumaTimers = pm_traumaTimers,
                 isRecoveringMana = pm_isRecoveringMana,
                 hesitateTimer = pm_hesitateTimer,
+                headDebuffTimer = headDebuffTimer,
+                appliedHeadIntDmg = appliedHeadIntDmg,
                 betaFlags = pm_npcBetaFlags,
             }
         end,
         onLoad = function(data)
+            clearHeadDebuff()
             if not data then return end
+            if data.appliedHeadIntDmg then appliedHeadIntDmg = data.appliedHeadIntDmg end
+            if data.headDebuffTimer then headDebuffTimer = data.headDebuffTimer end
             if data.zoneDents then pm_zoneDents = data.zoneDents end
             if data.traumaTimers then pm_traumaTimers = data.traumaTimers end
             if data.isRecoveringMana ~= nil then pm_isRecoveringMana = data.isRecoveringMana end
@@ -1049,7 +1053,7 @@ return {
         BodyWeakpoints_ApplyHeadWeakness = function(data)
             if data and data.spellId and core.magic.spells.records[data.spellId] then
                 local active = types.Actor.activeSpells(self)
-                if active then pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self.object }) end) end
+                if active then pcall(function() active:add({ id = data.spellId, effects = { 0, 1, 2 }, caster = self.object }) end) end
             end
         end,
     }

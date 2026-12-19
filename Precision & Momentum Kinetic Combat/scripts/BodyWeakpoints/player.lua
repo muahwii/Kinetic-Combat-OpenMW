@@ -1,4 +1,4 @@
-local pm_arrowDeflect = require('scripts/BodyWeakpoints/arrow_deflect')
+local pm_arrowDeflect = require('scripts.BodyWeakpoints.arrow_deflect')
 local pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local input = require('openmw.input')
 local self = require('openmw.self')
@@ -274,10 +274,9 @@ local function applyHeadDebuff(duration, silent)
     headDebuffTimer = dur
     setBlindOverlay(true)
     if not silent then
-        core.sendGlobalEvent('BodyWeakpoints_RequestHeadWeakness', { target = self.object })
+        core.sendGlobalEvent('BodyWeakpoints_RequestHeadWeakness', { target = self.object, duration = dur })
         bw_nativeRumble(0.95, 1.0, 260)
-        local okRing = pcall(ambient.playSoundFile, 'sound/Fx/pm_ear_ring.wav', { volume = 0.85 })
-        if not okRing then pcall(ambient.playSound, HEAD_BLIND_SOUND) end
+        pcall(ambient.playSound, HEAD_BLIND_SOUND)
         bw_showMessage(string.format('Headshot - Concussed! (%.1fs Blind, 10s Ear-Ringing Sound & -%d Int)',
             dur, intPenalty))
     end
@@ -719,7 +718,7 @@ local function onHit(attack)
         attack.damage.health = attack.damage.health * getOpt(secDebuffs, 'armDmgMult', 0.85)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + ARM_FATIGUE_BONUS
     elseif zone == 'head' then
-        headLockoutSwings = getOpt(secGeneral, 'headSwingLockout', 2)
+        headLockoutSwings = math.max(0, math.floor(getOpt(secDebuffs, 'headSwingLockout', 2) + 0.5))
         local rawHeadMultP = getOpt(secDebuffs, 'headDmgMult', 1.75); local helmRedP = math.min(0.60, (slotAR or 0) * 0.0075); attack.damage.health = attack.damage.health * (1.0 + ((rawHeadMultP - 1.0) * (1.0 - helmRedP)))
         attack.damage.fatigue = (attack.damage.fatigue or 0) + HEAD_FATIGUE_BONUS
     elseif zone == 'legs' then
@@ -892,7 +891,7 @@ return {
                 if headDebuffTimer <= 0 then
                     clearHeadDebuff(true)
                 end
-            elseif blindOverlay ~= nil or appliedHeadIntDmg > 0 or appliedHeadAgiDmg > 0 then
+            elseif (blindOverlay ~= nil and blindOverlay.layout and blindOverlay.layout.props and blindOverlay.layout.props.visible) or appliedHeadIntDmg > 0 or appliedHeadAgiDmg > 0 then
                 clearHeadDebuff(false)
             end
         end,
@@ -915,7 +914,7 @@ return {
             pm_npcLastSwingTimes = {}
             pm_rearExposureUntil = 0
             pm_rearExposureAttackerId = nil
-            setBlindOverlay(false)
+            if blindOverlay then pcall(function() blindOverlay:destroy() end); blindOverlay = nil end
             if appliedLegSpeedPenalty > 0 then local spd = types.Actor.stats.attributes.speed(self); if spd then spd.modifier = (spd.modifier or 0) + appliedLegSpeedPenalty end end
             appliedLegSpeedPenalty = (data and data.appliedLegSpeedPenalty) or 0
             legRootTimer = (data and data.legRootTimer) or 0
@@ -973,7 +972,7 @@ return {
             if data and data.spellId and core.magic.spells.records[data.spellId] then
                 local active = types.Actor.activeSpells(self)
                 if active then
-                    pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self }) end)
+                    pcall(function() active:add({ id = data.spellId, effects = { 0, 1, 2 }, caster = self.object }) end)
                 end
             end
         end,

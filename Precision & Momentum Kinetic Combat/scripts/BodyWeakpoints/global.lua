@@ -8,8 +8,7 @@ local BURDEN_DURATION = 5
 local burdenSpellId = nil
 
 local WEAKNESS_MAGNITUDE = 25
-local WEAKNESS_DURATION = 2
-local headWeaknessSpellId = nil
+local headWeaknessSpellIds = {}
 
 local function ensureBurdenSpell()
     if burdenSpellId and core.magic.spells.records[burdenSpellId] then
@@ -33,40 +32,42 @@ local function ensureBurdenSpell()
     return burdenSpellId
 end
 
-local function ensureHeadWeaknessSpell()
-    if headWeaknessSpellId and core.magic.spells.records[headWeaknessSpellId] then
-        return headWeaknessSpellId
+local function ensureHeadWeaknessSpell(dur)
+    local d = math.max(1, math.floor((dur or 4) + 0.5))
+    local soundDur = math.max(6, d + 6)
+    if headWeaknessSpellIds[d] and core.magic.spells.records[headWeaknessSpellIds[d]] then
+        return headWeaknessSpellIds[d]
     end
     local draft = core.magic.spells.createRecordDraft({
-        name = 'Concussion (4s Blind & 10s Ear Ringing)',
+        name = string.format('Concussion (%ds Blind & %ds Ear Ringing)', d, soundDur),
         type = core.magic.SPELL_TYPE.Spell,
         cost = 0,
         effects = {
             {
                 id = core.magic.EFFECT_TYPE.WeaknessToNormalWeapons,
                 range = core.magic.RANGE.Self,
-                duration = 4,
+                duration = d,
                 magnitudeMin = WEAKNESS_MAGNITUDE,
                 magnitudeMax = WEAKNESS_MAGNITUDE,
             },
             {
                 id = core.magic.EFFECT_TYPE.Blind,
                 range = core.magic.RANGE.Self,
-                duration = 4,
+                duration = d,
                 magnitudeMin = 45,
                 magnitudeMax = 45,
             },
             {
                 id = core.magic.EFFECT_TYPE.Sound,
                 range = core.magic.RANGE.Self,
-                duration = 10,
+                duration = soundDur,
                 magnitudeMin = 75,
                 magnitudeMax = 75,
             }
         }
     })
-    headWeaknessSpellId = world.createRecord(draft).id
-    return headWeaknessSpellId
+    headWeaknessSpellIds[d] = world.createRecord(draft).id
+    return headWeaknessSpellIds[d]
 end
 
 local function onDisarmActor(data)
@@ -90,7 +91,7 @@ end
 local function onHeadWeakness(data)
     local target = data.target or data.player
     if not target or not target:isValid() then return end
-    target:sendEvent('BodyWeakpoints_ApplyHeadWeakness', { spellId = ensureHeadWeaknessSpell() })
+    target:sendEvent('BodyWeakpoints_ApplyHeadWeakness', { spellId = ensureHeadWeaknessSpell(data.duration) })
 end
 
 return {
@@ -98,7 +99,7 @@ return {
         onSave = function()
             return {
                 burdenSpellId = burdenSpellId,
-                headWeaknessSpellId = headWeaknessSpellId,
+                headWeaknessSpellIds = headWeaknessSpellIds,
             }
         end,
         onLoad = function(data)
@@ -106,8 +107,8 @@ return {
                 if data.burdenSpellId then
                     burdenSpellId = data.burdenSpellId
                 end
-                if data.headWeaknessSpellId then
-                    headWeaknessSpellId = data.headWeaknessSpellId
+                if data.headWeaknessSpellIds then
+                    headWeaknessSpellIds = data.headWeaknessSpellIds
                 end
             end
         end,
