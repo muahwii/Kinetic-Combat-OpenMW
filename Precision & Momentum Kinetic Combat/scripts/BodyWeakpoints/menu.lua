@@ -52,7 +52,7 @@ I.Settings.registerGroup({
         { key = 'armDmgMult', renderer = 'number', name = 'Arm Hit Damage Multiplier', description = 'Damage multiplier applied on left or right arm impacts.', default = 0.85, argument = { min = 0.25, max = 2.0 } },
         { key = 'legDmgMult', renderer = 'number', name = 'Leg Hit Damage Multiplier', description = 'Damage multiplier applied on leg impacts.', default = 1.0, argument = { min = 0.25, max = 2.0 } },
         { key = 'headIntPenalty', renderer = 'number', name = 'Concussion Intelligence Drain', description = 'Temporary Intelligence reduction applied during a headshot concussion.', default = 15, argument = { integer = true, min = 0, max = 100 } },
-        { key = 'headDuration', renderer = 'number', name = 'Concussion Duration (s)', description = 'Duration in seconds of headshot concussion vision blur and stat drain.', default = 5.0, argument = { min = 1.0, max = 20.0 } },
+        { key = 'headDuration', renderer = 'number', name = 'Concussion Duration (s)', description = 'Duration in seconds of headshot concussion vision blur and Blind (with 10s ear-ringing Sound).', default = 4.0, argument = { min = 1.0, max = 20.0 } },
         { key = 'headBlindAlpha', renderer = 'number', name = 'Concussion Vision Blur Opacity', description = 'Screen vignette opacity (0.0 to 1.0) during a headshot concussion.', default = 0.55, argument = { min = 0.0, max = 1.0 } },
         { key = 'headSwingLockout', renderer = 'number', name = 'Concussion Swing Lockout (s)', description = 'Brief attack recovery stagger applied when concussed by a heavy head blow.', default = 0.65, argument = { min = 0.0, max = 3.0 } },
     },

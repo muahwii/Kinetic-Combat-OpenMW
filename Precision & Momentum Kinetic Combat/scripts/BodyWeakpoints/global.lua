@@ -37,16 +37,30 @@ local function ensureHeadWeaknessSpell()
         return headWeaknessSpellId
     end
     local draft = core.magic.spells.createRecordDraft({
-        name = 'Concussion (Weakness to Normal Weapons)',
+        name = 'Concussion (4s Blind & 10s Ear Ringing)',
         type = core.magic.SPELL_TYPE.Spell,
         cost = 0,
         effects = {
             {
                 id = core.magic.EFFECT_TYPE.WeaknessToNormalWeapons,
                 range = core.magic.RANGE.Self,
-                duration = WEAKNESS_DURATION,
+                duration = 4,
                 magnitudeMin = WEAKNESS_MAGNITUDE,
                 magnitudeMax = WEAKNESS_MAGNITUDE,
+            },
+            {
+                id = core.magic.EFFECT_TYPE.Blind,
+                range = core.magic.RANGE.Self,
+                duration = 4,
+                magnitudeMin = 45,
+                magnitudeMax = 45,
+            },
+            {
+                id = core.magic.EFFECT_TYPE.Sound,
+                range = core.magic.RANGE.Self,
+                duration = 10,
+                magnitudeMin = 75,
+                magnitudeMax = 75,
             }
         }
     })

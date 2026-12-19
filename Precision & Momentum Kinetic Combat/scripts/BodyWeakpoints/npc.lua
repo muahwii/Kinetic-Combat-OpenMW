@@ -63,7 +63,7 @@ local SLOT_AR_MAX_BLOCK = 65
 local HEAD_DMG_MULT = 1.45
 local HEAD_FATIGUE_BONUS = 18
 local HEAD_INT_PENALTY = 10
-local HEAD_DEBUFF_DURATION = 2.0
+local HEAD_DEBUFF_DURATION = 4.0
 
 local ARM_DMG_MULT = 0.85
 local ARM_FATIGUE_BONUS = 12
@@ -596,7 +596,7 @@ local function onHit(attack)
         end
     elseif zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
         applyHeadDebuff(HEAD_DEBUFF_DURATION)
-        notifyPlayer(attack, 'Headshot - Enemy Dazed (2s)!')
+        notifyPlayer(attack, 'Headshot - Enemy Concussed (4s Blind, 10s Ringing)!')
     elseif zone == 'legs' then
         core.sendGlobalEvent('BodyWeakpoints_RequestBurden', { target = self.object })
         notifyPlayer(attack, 'Leg Hit - Enemy Rooted (5s)!')

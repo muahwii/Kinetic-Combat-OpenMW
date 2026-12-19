@@ -252,7 +252,7 @@ local function applyHeadDebuff(duration, silent)
     local intStat = types.Actor.stats.attributes.intelligence(self)
     local agiStat = types.Actor.stats.attributes.agility(self)
     local intPenalty = getOpt(secDebuffs, 'headIntPenalty', 10)
-    local dur = duration or getOpt(secDebuffs, 'headDuration', 2.0)
+    local dur = duration or getOpt(secDebuffs, 'headDuration', 4.0)
 
     if appliedHeadIntDmg < intPenalty then
         local addInt = math.min(intPenalty - appliedHeadIntDmg, math.max(0, intStat.base - intStat.damage))
@@ -273,10 +273,12 @@ local function applyHeadDebuff(duration, silent)
     headDebuffTimer = dur
     setBlindOverlay(true)
     if not silent then
+        core.sendGlobalEvent('BodyWeakpoints_RequestHeadWeakness', { target = self.object })
         bw_nativeRumble(0.95, 1.0, 260)
-        pcall(ambient.playSound, HEAD_BLIND_SOUND)
-        bw_showMessage(string.format('Headshot - Concussed! (Blind, -%d Int & Weakness to Normal Weapons for %.1fs)',
-            intPenalty, dur))
+        local okRing = pcall(ambient.playSoundFile, 'sound/Fx/pm_ear_ring.wav', { volume = 0.85 })
+        if not okRing then pcall(ambient.playSound, HEAD_BLIND_SOUND) end
+        bw_showMessage(string.format('Headshot - Concussed! (%.1fs Blind, 10s Ear-Ringing Sound & -%d Int)',
+            dur, intPenalty))
     end
 end
 
