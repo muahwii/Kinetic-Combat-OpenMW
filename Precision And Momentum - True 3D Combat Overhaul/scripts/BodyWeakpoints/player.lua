@@ -1,4 +1,4 @@
-local pm_arrowDeflect = require('scripts.BodyWeakpoints.arrow_deflect')
+local pm_arrowDeflect = require('scripts/BodyWeakpoints/arrow_deflect')
 local pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local input = require('openmw.input')
 local self = require('openmw.self')
@@ -252,7 +252,7 @@ local function applyHeadDebuff(duration, silent)
     local intStat = types.Actor.stats.attributes.intelligence(self)
     local agiStat = types.Actor.stats.attributes.agility(self)
     local intPenalty = getOpt(secDebuffs, 'headIntPenalty', 10)
-    local dur = duration or getOpt(secDebuffs, 'headDuration', 2.0)
+    local dur = duration or getOpt(secDebuffs, 'headDuration', 4.0)
 
     if appliedHeadIntDmg < intPenalty then
         local addInt = math.min(intPenalty - appliedHeadIntDmg, math.max(0, intStat.base - intStat.damage))
@@ -273,10 +273,12 @@ local function applyHeadDebuff(duration, silent)
     headDebuffTimer = dur
     setBlindOverlay(true)
     if not silent then
+        core.sendGlobalEvent('BodyWeakpoints_RequestHeadWeakness', { target = self.object })
         bw_nativeRumble(0.95, 1.0, 260)
-        ambient.playSound(HEAD_BLIND_SOUND)
-        bw_showMessage(string.format('Headshot - Concussed! (Blind, -%d Int & Weakness to Normal Weapons for %.1fs)',
-            intPenalty, dur))
+        local okRing = pcall(ambient.playSoundFile, 'sound/Fx/pm_ear_ring.wav', { volume = 0.85 })
+        if not okRing then pcall(ambient.playSound, HEAD_BLIND_SOUND) end
+        bw_showMessage(string.format('Headshot - Concussed! (%.1fs Blind, 10s Ear-Ringing Sound & -%d Int)',
+            dur, intPenalty))
     end
 end
 
@@ -301,9 +303,10 @@ end
 local function tryDisarm()
     local equip = types.Actor.getEquipment(self)
     local weapon = equip[types.Actor.EQUIPMENT_SLOT.CarriedRight]
-    if not weapon or not types.Weapon.objectIsInstance(weapon) then
+    if not weapon or not weapon:isValid() or not types.Weapon.objectIsInstance(weapon) then
         return false
     end
+    if string.find(string.lower(tostring(weapon.recordId or '')), '^bound_') then return false end
     bw_nativeRumble(0.85, 0.45, 200); core.sendGlobalEvent('BodyWeakpoints_Disarm', {
         player = self.object,
         weapon = weapon,
@@ -312,7 +315,8 @@ local function tryDisarm()
 end
 
 local function pm_getCompactBounds(actor)
-    local bbox = actor:getBoundingBox()
+    local okB, bbox = pcall(function() return actor:getBoundingBox() end)
+    if not okB then bbox = nil end
     local s = math.max(0.1, actor.scale or 1)
     if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
         local hx = math.max(4.0, bbox.halfSize.x)
@@ -485,16 +489,7 @@ local function pm_playerHasAnyBodyArmor()
 end
 
 local function pm_chipPlayerArmor(multiplier)
-    local eq = types.Actor.getEquipment(self)
-    if not eq then return end
-    for _, item in pairs(eq) do
-        if item and item:isValid() and types.Armor.objectIsInstance(item) then
-            local data = types.Item.itemData(item)
-            if data and data.condition and data.condition > 0 then
-                data.condition = math.max(0, math.floor(data.condition * multiplier))
-            end
-        end
-    end
+    core.sendGlobalEvent('PM_ChipArmorCondition', { actor = self.object, multiplier = multiplier })
 end
 
 local function pm_applyIncomingKineticRulesAndCap(attack)
@@ -686,12 +681,26 @@ local function onHit(attack)
     pm_applyIncomingKineticRulesAndCap(attack)
     if not getOpt(secGeneral, 'masterModEnabled', true) then return end
     if not getOpt(secGeneral, 'enabled', true) then return end
-    if not attack.damage or not attack.damage.health or attack.damage.health <= 0 then
-        return
+    if not attack.damage then return end
+    if attack.successful and (attack.damage.health or 0) <= 0 then
+        local pShield = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+        if pShield and pShield:isValid() and types.Armor.objectIsInstance(pShield) and types.Armor.record(pShield).type == types.Armor.TYPE.Shield then
+            local relHitZ = attack.hitPos and (attack.hitPos.z - self.position.z) or nil
+            local isHighOverhead = (attack.type == I.Combat.ATTACK_TYPE.Chop) or (relHitZ and (relHitZ >= 92 or relHitZ <= 42))
+            if isHighOverhead and attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
+                local wR = types.Weapon.record(attack.weapon)
+                local rawTop = (wR and (wR.chopMaxDamage or wR.slashMaxDamage or 12)) or 12
+                local pBlk = (types.NPC.objectIsInstance(self) and types.NPC.stats.skills.block(self).modified) or 25
+                local slipFrac = math.max(0.15, 0.50 - (pBlk * 0.003))
+                attack.damage.health = math.max(2, math.floor(rawTop * slipFrac))
+                core.sendGlobalEvent('PM_KineticFX', { pos = self.position + util.vector3(0, 0, 102), fxType = 'shield_skim', sparks = true, hitstop = false })
+            end
+        end
     end
+    if not attack.damage.health or attack.damage.health <= 0 then return end
 
     pm_applyFootworkExposure(attack)
-    local zone = resolveBodyZone(attack)
+    local zone, subZone = resolveBodyZone(attack)
 
     if headLockoutSwings > 0 then
         headLockoutSwings = headLockoutSwings - 1
@@ -731,24 +740,21 @@ local function onHit(attack)
             core.sendGlobalEvent('PM_ApplyTraumaSpell', { target = self, kind = tKind, magnitude = 8, duration = 7 })
         end
     end
-        -- Dark & Darker style top-rim overhead bypass when player blocks a Chop/high hit with a shield
-    if attack and attack.successful and ((attack.damage and attack.damage.health) or 0) <= 0 then
-        local pShield = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
-        if pShield and pShield:isValid() and types.Armor.objectIsInstance(pShield) and types.Armor.record(pShield).type == types.Armor.TYPE.Shield then
-            local isHighOverhead = (attack.type == I.Combat.ATTACK_TYPE.Chop) or (hitOffset and hitOffset.z and (hitOffset.z >= 92 or hitOffset.z <= 42))
-            if isHighOverhead and attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
-                local wR = types.Weapon.record(attack.weapon)
-                local rawTop = (wR and (wR.chopMaxDamage or wR.slashMaxDamage or 12)) or 12
-                local pBlk = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
-                local slipFrac = math.max(0.15, 0.50 - (pBlk * 0.003))
-                if attack.damage then
-                    attack.damage.health = math.max(2, math.floor(rawTop * slipFrac))
-                end
-                core.sendGlobalEvent('PM_KineticFX', { pos = self.position + util.vector3(0, 0, 102), fxType = 'shield_skim', sparks = true, hitstop = false })
-            end
-        end
+
+        local isBackHit = false
+    if attack.attacker and attack.attacker:isValid() then
+        local dxB, dyB = attack.attacker.position.x - self.position.x, attack.attacker.position.y - self.position.y
+        local distB = math.sqrt(dxB * dxB + dyB * dyB)
+        if distB > 0.001 then isBackHit = (((math.sin(self.rotation:getYaw()) * (dxB / distB)) + (math.cos(self.rotation:getYaw()) * (dyB / distB))) < -0.35) end
     end
-        -- Player Shield-on-Back Protection when sheathed or wielding 2H
+    local penFracP = 0.0
+    local atkWepP = attack.weapon or (attack.attacker and types.Actor.getEquipment(attack.attacker, types.Actor.EQUIPMENT_SLOT.CarriedRight))
+    if atkWepP and atkWepP:isValid() and types.Weapon.objectIsInstance(atkWepP) then
+        local wtP = types.Weapon.record(atkWepP).type
+        if wtP == types.Weapon.TYPE.SpearTwoWide or wtP == types.Weapon.TYPE.ShortBladeOneHand then penFracP = 0.25
+        elseif wtP == types.Weapon.TYPE.AxeTwoHand or wtP == types.Weapon.TYPE.BluntTwoClose then penFracP = 0.30 end
+    end
+    -- Player Shield-on-Back Protection when sheathed or wielding 2H
     if zone == 'torso' and isBackHit and attack and attack.damage and (attack.damage.health or 0) > 0 then
         local pSh = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
         local pWep = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
@@ -896,6 +902,8 @@ return {
                 headDebuffTimer = headDebuffTimer,
                 appliedHeadIntDmg = appliedHeadIntDmg,
                 appliedHeadAgiDmg = appliedHeadAgiDmg,
+                legRootTimer = legRootTimer,
+                appliedLegSpeedPenalty = appliedLegSpeedPenalty,
             }
         end,
 
@@ -903,10 +911,16 @@ return {
             pm_rearExposureUntil = 0
             pm_rearExposureAttackerId = nil
             setBlindOverlay(false)
+            if appliedLegSpeedPenalty > 0 then local spd = types.Actor.stats.attributes.speed(self); if spd then spd.modifier = (spd.modifier or 0) + appliedLegSpeedPenalty end end
+            appliedLegSpeedPenalty = (data and data.appliedLegSpeedPenalty) or 0
+            legRootTimer = (data and data.legRootTimer) or 0
+            if legRootTimer <= 0 and appliedLegSpeedPenalty > 0 then local spd = types.Actor.stats.attributes.speed(self); if spd then spd.modifier = (spd.modifier or 0) + appliedLegSpeedPenalty end; appliedLegSpeedPenalty = 0 end
+            clearHeadDebuff(false)
             headDebuffTimer = 0
             appliedHeadIntDmg = (data and data.appliedHeadIntDmg) or 0
             appliedHeadAgiDmg = (data and data.appliedHeadAgiDmg) or 0
             if data and data.headDebuffTimer and data.headDebuffTimer > 0 then
+                clearHeadDebuff(false)
                 applyHeadDebuff(data.headDebuffTimer, true)
             else
                 clearHeadDebuff(false)
@@ -951,8 +965,12 @@ return {
             bw_showMessage(L('leg_rooted'))
         end,
         BodyWeakpoints_ApplyHeadWeakness = function(data)
-            local fat = types.Actor.stats.dynamic.fatigue(self)
-            if fat then fat.current = math.max(0, fat.current - 12) end
+            if data and data.spellId and core.magic.spells.records[data.spellId] then
+                local active = types.Actor.activeSpells(self)
+                if active then
+                    pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self }) end)
+                end
+            end
         end,
         BodyWeakpoints_Notify = function(data)
             if data and data.msg then

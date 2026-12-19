@@ -63,7 +63,7 @@ local SLOT_AR_MAX_BLOCK = 65
 local HEAD_DMG_MULT = 1.45
 local HEAD_FATIGUE_BONUS = 18
 local HEAD_INT_PENALTY = 10
-local HEAD_DEBUFF_DURATION = 2.0
+local HEAD_DEBUFF_DURATION = 4.0
 
 local ARM_DMG_MULT = 0.85
 local ARM_FATIGUE_BONUS = 12
@@ -252,9 +252,10 @@ end
 local function tryDisarm()
     local equip = types.Actor.getEquipment(self)
     local weapon = equip[types.Actor.EQUIPMENT_SLOT.CarriedRight]
-    if not weapon or not types.Weapon.objectIsInstance(weapon) then
+    if not weapon or not weapon:isValid() or not types.Weapon.objectIsInstance(weapon) then
         return false
     end
+    if string.find(string.lower(tostring(weapon.recordId or '')), '^bound_') then return false end
     core.sendGlobalEvent('BodyWeakpoints_Disarm', {
         target = self.object,
         weapon = weapon,
@@ -263,7 +264,8 @@ local function tryDisarm()
 end
 
 local function pm_getNpcCompactBounds(actor)
-    local bbox = actor:getBoundingBox()
+    local okB, bbox = pcall(function() return actor:getBoundingBox() end)
+    if not okB then bbox = nil end
     local s = math.max(0.1, actor.scale or 1)
     if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
         local hx = math.max(4.0, bbox.halfSize.x)
@@ -347,7 +349,7 @@ local function resolveBodyZone(attack)
     if hitOffset then
         local zRatio = math.max(0.0, math.min(1.0, hitOffset.z / math.max(1.0, height)))
         if attack.attacker and attack.attacker:isValid() then
-            local atkIsAir = (types.Actor.isOnGround and not types.Actor.isOnGround(attack.attacker))
+            local okGnd, onGnd = pcall(types.Actor.isOnGround, attack.attacker); local atkIsAir = (okGnd and onGnd == false)
             local atkElev = (attack.attacker.position.z - self.position.z)
             if atkIsAir or atkElev >= 36.0 then
                 zRatio = math.min(1.0, zRatio + (atkIsAir and 0.14 or 0.09))
@@ -435,10 +437,10 @@ local function onHit(attack)
         return
     end
 
-    if (pm_npcBetaFlags.enableSmartAI ~= false) and self.controls and (self.controls.use or 0) > 0 and (attack.damage.health or 0) > 0 then
+    if (pm_npcBetaFlags.enableSmartAI ~= false) and self.controls and (self.controls.use or 0) > 0 and (attack.damage.health or 0) >= 16 then
         self.controls.use = 0
         attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
-        pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 0.75)
+        pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 0.55)
         notifyPlayer(attack, 'Counter-Swing! Interrupted enemy windup!')
     end
     pm_applyNpcFootworkExposure(attack)
@@ -594,7 +596,7 @@ local function onHit(attack)
         end
     elseif zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
         applyHeadDebuff(HEAD_DEBUFF_DURATION)
-        notifyPlayer(attack, 'Headshot - Enemy Dazed (2s)!')
+        notifyPlayer(attack, 'Headshot - Enemy Concussed (4s Blind, 10s Ringing)!')
     elseif zone == 'legs' then
         core.sendGlobalEvent('BodyWeakpoints_RequestBurden', { target = self.object })
         notifyPlayer(attack, 'Leg Hit - Enemy Rooted (5s)!')
@@ -681,7 +683,7 @@ local function pm_updateSquadTactics()
     local pp = playerObj.position
     local pdx, pdy, pdz = pp.x - sp.x, pp.y - sp.y, pp.z - sp.z
     local pDistSq = pdx * pdx + pdy * pdy + pdz * pdz
-    if pDistSq <= 67600 and math.abs(pdz) <= 260 then
+    if pDistSq <= 24025 and math.abs(pdz) <= 160 then
         desiredDirection = rollAimTarget()
     end
     if pDistSq > 202500 then return end
@@ -770,7 +772,7 @@ local function pm_updateSquadTactics()
     local hasMana = mag and (mag.current >= 15)
 
 
-    if isHealerRole then
+    if isHealerRole and (livingAllies > 0 or #injuredAllies > 0) then
         pm_isBacklineHealer = true
         pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
         if not pm_healerSpellChecked then
@@ -790,13 +792,9 @@ local function pm_updateSquadTactics()
                 end
             end)
         end
-        if pDist < 260 then
-            if nearestFrontAllyPos then
-                pm_retreatYaw = math.atan2(nearestFrontAllyPos.x - sp.x, nearestFrontAllyPos.y - sp.y)
-            else
-                pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
-            end
-        elseif pDist > 400 then
+        if pDist < 380 then
+            pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
+        elseif pDist > 560 then
             pm_squadMove = 1
         end
         pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
@@ -823,13 +821,9 @@ local function pm_updateSquadTactics()
         if pm_isRecoveringMana then
             pm_isBacklineHealer = true
             pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
-            if pDist < 280 then
-                if nearestFrontAllyPos then
-                    pm_retreatYaw = math.atan2(nearestFrontAllyPos.x - sp.x, nearestFrontAllyPos.y - sp.y)
-                else
-                    pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
-                end
-            elseif pDist > 420 then
+            if pDist < 380 then
+                pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
+            elseif pDist > 560 then
                 pm_squadMove = 1
             end
             local nowSim = core.getSimulationTime()
@@ -840,7 +834,8 @@ local function pm_updateSquadTactics()
         else
             pm_isBacklineCaster = true
             pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
-            if not pm_casterSpellPicked then
+            local selSp = types.Actor.getSelectedSpell and types.Actor.getSelectedSpell(self) or nil
+            if (not pm_casterSpellPicked) or (selSp and (selSp.cost or 0) > mag.current) then
                 pm_casterSpellPicked = true
                 pcall(function()
                     for _, spRec in ipairs(types.Actor.spells(self)) do
@@ -854,13 +849,9 @@ local function pm_updateSquadTactics()
                     end
                 end)
             end
-            if pDist < 240 then
-                if nearestFrontAllyPos then
-                    pm_retreatYaw = math.atan2(nearestFrontAllyPos.x - sp.x, nearestFrontAllyPos.y - sp.y)
-                else
-                    pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
-                end
-            elseif pDist > 420 then
+            if pDist < 360 then
+                pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
+            elseif pDist > 560 then
                 pm_squadMove = 1
             else
                 pm_squadMove = 0
@@ -872,14 +863,14 @@ local function pm_updateSquadTactics()
             end
             pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
         end
-    else
+    elseif isUsingMelee() then
         local leftItem = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
         local hasShield = leftItem and leftItem:isValid() and types.Armor.objectIsInstance(leftItem) and types.Armor.record(leftItem).type == types.Armor.TYPE.Shield
         local isFlanker = (clsLower == 'thief' or clsLower == 'assassin' or clsLower == 'nightblade' or clsLower == 'acrobat' or clsLower == 'agent' or clsLower == 'rogue')
         if isFlanker then
             pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or (((math.floor(core.getSimulationTime() * 0.5) % 2) == 0) and 1 or -1))
-            if pDist > 130 then pm_squadMove = 1 end
-        elseif hasShield or hasAlliedBackline then
+            if pDist > 130 then pm_squadMove = 0.72 end
+        elseif livingAllies > 0 and (hasShield or hasAlliedBackline) then
             if backlineThreatened then
                 pm_squadSprint = true
                 if pDist > 105 then pm_squadMove = 1 end
@@ -924,13 +915,18 @@ return {
             end
 
             if types.Actor.isDead(self) then return end
-
-            timer = timer + dt
-            if timer >= TARGET_INTERVAL then
-                timer = 0
-                pm_updateSquadTactics()
+            local pm_inCombat = (types.Actor.getStance(self) ~= types.Actor.STANCE.Nothing)
+            if pm_inCombat then
+                local okAi, aiIface = pcall(function() return require('openmw.interfaces').AI end)
+                local okPkg, pkg = pcall(function() return okAi and aiIface and aiIface.getActivePackage and aiIface.getActivePackage() or nil end)
+                pm_inCombat = (okPkg and pkg and pkg.type == 'Combat' and pkg.target and pkg.target:isValid() and types.Player.objectIsInstance(pkg.target)) and true or false
             end
-
+            if not pm_inCombat then
+                pm_squadMove = 0; pm_squadSide = 0; pm_squadSprint = false; pm_retreatYaw = nil; pm_isBacklineHealer = false; pm_isBacklineCaster = false; desiredDirection = nil
+                return
+            end
+            timer = timer + dt
+            if timer >= TARGET_INTERVAL then timer = 0; pm_updateSquadTactics() end
             if pm_npcBetaFlags.enableSmartAI ~= false then
                 if pm_isBacklineHealer then
                     if types.Actor.getStance(self) ~= types.Actor.STANCE.Spell then
@@ -941,7 +937,7 @@ return {
                         local diffY = pm_retreatYaw - curY
                         while diffY > math.pi do diffY = diffY - (2 * math.pi) end
                         while diffY < -math.pi do diffY = diffY + (2 * math.pi) end
-                        self.controls.yawChange = math.max(-0.18, math.min(0.18, diffY * 0.35))
+                        self.controls.yawChange = math.max(-3.5 * dt, math.min(3.5 * dt, diffY * 6.0 * dt))
                         self.controls.movement = 1
                         self.controls.run = true
                         self.controls.use = 0
@@ -949,10 +945,10 @@ return {
                         pm_healerChannelTimer = math.max(0, pm_healerChannelTimer - dt)
                         self.controls.movement = 0
                         self.controls.sideMovement = 0
-                        self.controls.use = (pm_healerChannelTimer <= 0.25 and pm_healerHasSpell) and 1 or 0
+                        self.controls.use = 0
                     else
-                        if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
-                        if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
+                        self.controls.movement = pm_squadMove or 0
+                        self.controls.sideMovement = (pm_squadSide or 0) * 0.72
                         self.controls.use = 0
                     end
                     return
@@ -962,7 +958,7 @@ return {
                         local diffY = pm_retreatYaw - curY
                         while diffY > math.pi do diffY = diffY - (2 * math.pi) end
                         while diffY < -math.pi do diffY = diffY + (2 * math.pi) end
-                        self.controls.yawChange = math.max(-0.18, math.min(0.18, diffY * 0.35))
+                        self.controls.yawChange = math.max(-3.5 * dt, math.min(3.5 * dt, diffY * 6.0 * dt))
                         self.controls.movement = 1
                         self.controls.run = true
                         self.controls.use = 0
@@ -974,13 +970,13 @@ return {
                         self.controls.use = (pm_casterChannelTimer <= 0.25) and 1 or 0
                         return
                     else
-                        if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
-                        if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
+                        self.controls.movement = pm_squadMove or 0
+                        self.controls.sideMovement = (pm_squadSide or 0) * 0.72
                     end
                 elseif (self.controls.use or 0) == 0 then
-                    if pm_squadSprint then self.controls.run = true end
+                    if pm_squadSprint and (pm_squadSide or 0) == 0 then self.controls.run = true end
                     if (pm_squadMove or 0) ~= 0 then self.controls.movement = pm_squadMove end
-                    if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide end
+                    if (pm_squadSide or 0) ~= 0 then self.controls.sideMovement = pm_squadSide * 0.72 end
                 end
             end
 
@@ -993,7 +989,7 @@ return {
                     self.controls.movement = 0
                     self.controls.sideMovement = 0
                 elseif desiredDirection == 'slash' then
-                    self.controls.sideMovement = 1
+                    self.controls.sideMovement = 0.72
                 elseif desiredDirection == 'thrust' then
                     self.controls.movement = 1
                     self.controls.sideMovement = 0
@@ -1037,12 +1033,9 @@ return {
             pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 1.4)
         end,
         BodyWeakpoints_ApplyHeadWeakness = function(data)
-            if data and data.spellId then
-                types.Actor.activeSpells(self):add({
-                    id = data.spellId,
-                    effects = { 0 },
-                    caster = self.object,
-                })
+            if data and data.spellId and core.magic.spells.records[data.spellId] then
+                local active = types.Actor.activeSpells(self)
+                if active then pcall(function() active:add({ id = data.spellId, effects = { 0 }, caster = self.object }) end) end
             end
         end,
     }
