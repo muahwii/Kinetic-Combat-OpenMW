@@ -565,7 +565,8 @@ Combat.addOnHitHandler(function(attack)
         pm_applyPoiseDamage(poiseHit, attack.attacker, hitPos3D)
         pm_checkSpellCastInterrupt(attack.attacker, remainingDmg + (fatigueBonus * 0.5))
         pm_checkWindUpInterrupt(attack.attacker, remainingDmg, hitPos3D)
-        if Actor.isDead(self) then pm_broadcastAllyShock(hitPos3D) end
+        local curHpNow = (Actor.stats.dynamic.health(self) and Actor.stats.dynamic.health(self).current) or 0
+        if Actor.isDead(self) or (curHpNow - remainingDmg) <= 0 then pm_broadcastAllyShock(hitPos3D) end
 
         if not heavyArmorStopped then
             if isNpcAttacker then pm_tryNpcSecondaryCleaveToPlayer(attack.attacker, attack.weapon, remainingDmg) else attack.attacker:sendEvent('WeaponCleave_Trigger', { primaryTargetId = self.id, rawDamage = remainingDmg }) end
