@@ -475,7 +475,7 @@ end
 local function pm_playerHasShield()
     local eq = types.Actor.getEquipment(self)
     local s = eq and eq[types.Actor.EQUIPMENT_SLOT.CarriedLeft]
-    return s ~= nil and s:isValid() and types.Armor.objectIsInstance(s)
+    return s ~= nil and s:isValid() and types.Armor.objectIsInstance(s) and types.Armor.record(s).type == types.Armor.TYPE.Shield
 end
 
 local function pm_playerHasAnyBodyArmor()
@@ -629,7 +629,10 @@ end
 local function pm_tryAssassinBackstab(attack, fwdDot)
     if not getOpt(secGeneral, 'assassinBackstabEnabled', true) then return end
     if not attack or not attack.attacker or not attack.attacker:isValid() then return end
-    local atkWep = attack.weapon or types.Actor.getEquipment(attack.attacker, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    local atkWep = attack.weapon
+    if not atkWep and (types.NPC.objectIsInstance(attack.attacker) or types.Player.objectIsInstance(attack.attacker)) then
+        atkWep = types.Actor.getEquipment(attack.attacker, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    end
     local eligible = (pm_isRogueOrAssassinNpc(attack.attacker) and pm_isOneHandMelee(atkWep))
                   or pm_isClawOrBladedCreature(attack.attacker, atkWep)
     if not eligible then return end
@@ -909,6 +912,7 @@ return {
         end,
 
         onLoad = function(data)
+            pm_npcLastSwingTimes = {}
             pm_rearExposureUntil = 0
             pm_rearExposureAttackerId = nil
             setBlindOverlay(false)

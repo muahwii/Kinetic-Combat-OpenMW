@@ -74,7 +74,9 @@ function M.tryDeflect(attack, showMsg, rumble)
 
     local hDmg, fDmg = (attack.damage and attack.damage.health) or 0, (attack.damage and attack.damage.fatigue) or 0
     local isThrown = attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) and (types.Weapon.record(attack.weapon).type == types.Weapon.TYPE.MarksmanThrown)
-    local recId = (type(attack.ammo) == 'string' and attack.ammo) or (attack.ammo and attack.ammo:isValid() and attack.ammo.recordId) or (isThrown and attack.weapon.recordId or nil)
+    local ammoId = nil
+    if type(attack.ammo) == 'string' then ammoId = attack.ammo elseif attack.ammo ~= nil then local okA, idA = pcall(function() return attack.ammo.recordId end); if okA and idA then ammoId = idA end end
+    local recId = ammoId or (isThrown and attack.weapon.recordId or nil)
     if unarmed and secDef:get('catchUnarmed') ~= false then
         attack.successful = false
         if attack.damage then attack.damage.health, attack.damage.fatigue, attack.damage.magicka = 0, 0, 0 end
