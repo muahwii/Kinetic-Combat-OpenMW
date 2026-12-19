@@ -281,7 +281,7 @@ local function pm_pushActorAway(fromActor, dist)
         local hitDist = (ray.hitPos - startPos):length()
         safeDist = math.max(0, hitDist - 22)
     end
-    if safeDist >= 6 and self.teleport then
+    if safeDist >= 6 then
         local dest = self.position + (dir * safeDist)
         local okG, gRay = pcall(nearby.castRay, dest + util.vector3(0, 0, 48), dest - util.vector3(0, 0, 72), { ignore = self })
         if okG and gRay and gRay.hit and gRay.hitPos then
