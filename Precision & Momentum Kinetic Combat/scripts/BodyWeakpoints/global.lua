@@ -1,6 +1,7 @@
 local util = require('openmw.util')
 local world = require('openmw.world')
 local core = require('openmw.core')
+local types = require('openmw.types')
 
 local BURDEN_MAGNITUDE = 1000
 local BURDEN_DURATION = 5
@@ -77,7 +78,7 @@ local function onDisarmActor(data)
 
     local yaw = target.rotation:getYaw()
     local dropOffset = util.vector3(math.sin(yaw) * 22, math.cos(yaw) * 22, 42)
-    weapon:teleport(target.cell, target.position + dropOffset)
+    if target.cell then pcall(function() weapon:teleport(target.cell, target.position + dropOffset) end) end
 end
 
 local function onLegBurden(data)
