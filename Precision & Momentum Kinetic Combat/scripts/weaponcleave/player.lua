@@ -1,6 +1,7 @@
 local onShieldBlocked
 local consumeRiposteMult
 local activeSwing = nil
+local pm_rayIgnoreList, pm_rayOpts, pm_compat, pm_lastClashTime, pm_getVrHandYaw
 local I = require('openmw.interfaces')
 local function pm_getNativeFlickMult() if I.OpenMWNative and I.OpenMWNative.getMouseVelocity then local v=I.OpenMWNative.getMouseVelocity(); local spd=(v and v.peakSpeed) or 0; if spd > 900 then local mult = 1.0 + math.min(0.20, (spd - 900) / 13000.0); if I.OpenMWNative.setOverlayBanner then I.OpenMWNative.setOverlayBanner(string.format("KINETIC FLICK! %.0f px/s (+%.0f%% DMG)", spd, (mult-1)*100), 1400) end; return mult end end return 1.0 end
 local function pm_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end

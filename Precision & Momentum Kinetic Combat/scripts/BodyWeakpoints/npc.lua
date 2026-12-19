@@ -175,6 +175,7 @@ local function getUnarmoredZoneAR()
 end
 
 local function getZoneEffectiveAR(zone)
+    if not types.NPC.objectIsInstance(self) then return 0 end
     local slots = ZONE_SLOTS[zone]
     if not slots then return 0 end
 
@@ -250,6 +251,7 @@ local function clearHeadDebuff()
 end
 
 local function tryDisarm()
+    if not types.NPC.objectIsInstance(self) then return false end
     local equip = types.Actor.getEquipment(self)
     local weapon = equip[types.Actor.EQUIPMENT_SLOT.CarriedRight]
     if not weapon or not weapon:isValid() or not types.Weapon.objectIsInstance(weapon) then
@@ -348,7 +350,7 @@ local function resolveBodyZone(attack)
 
     if hitOffset then
         local zRatio = math.max(0.0, math.min(1.0, hitOffset.z / math.max(1.0, height)))
-        if attack.attacker and attack.attacker:isValid() then
+        if attack and attack.attacker and attack.attacker:isValid() then
             local okGnd, onGnd = pcall(types.Actor.isOnGround, attack.attacker); local atkIsAir = (okGnd and onGnd == false)
             local atkElev = (attack.attacker.position.z - self.position.z)
             if atkIsAir or atkElev >= 36.0 then
@@ -413,6 +415,7 @@ local function pm_applyNpcFootworkExposure(attack)
     end
 end
 local function getEquippedShieldAR()
+    if not types.NPC.objectIsInstance(self) then return 0 end
     local leftItem = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
     if not leftItem or not leftItem:isValid() or not types.Armor.objectIsInstance(leftItem) then return 0 end
     local rec = types.Armor.record(leftItem)
@@ -448,7 +451,7 @@ local function onHit(attack)
 
     -- Exposed-Leg & Jump-Slash Top-of-Head Shield Bypass (for ranged arrows/bolts, slashes, and stabs)
     if (attack.damage.health or 0) <= 0 then
-        local eqSh = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+        local eqSh = types.NPC.objectIsInstance(self) and types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft) or nil
         local hasSh = eqSh and eqSh:isValid() and types.Armor.objectIsInstance(eqSh) and (types.Armor.record(eqSh).type == types.Armor.TYPE.Shield)
         if hasSh then
             local atkPitch = (attack.attacker and attack.attacker.rotation) and attack.attacker.rotation:getPitch() or 0
@@ -492,9 +495,11 @@ local function onHit(attack)
     if zone == 'arm' then
         attack.damage.health = attack.damage.health * ARM_DMG_MULT
         attack.damage.fatigue = (attack.damage.fatigue or 0) + ARM_FATIGUE_BONUS
-    elseif zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
+    elseif zone == 'head' then
         headLockoutSwings = HEAD_SWING_LOCKOUT
-        attack.damage.health = attack.damage.health * HEAD_DMG_MULT
+        if pm_npcBetaFlags.enableLimbTrauma == false then
+            attack.damage.health = attack.damage.health * HEAD_DMG_MULT
+        end
         attack.damage.fatigue = (attack.damage.fatigue or 0) + HEAD_FATIGUE_BONUS
     elseif zone == 'legs' then
         attack.damage.health = attack.damage.health * LEGS_DMG_MULT
@@ -543,7 +548,13 @@ local function onHit(attack)
         local hsMult = 1.0 + (0.45 * (1.0 - helmRed))
         attack.damage.health = math.max(1.0, (attack.damage.health or 1.0) * hsMult)
     end
-    if (penFrac or 0) > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
+    local penFrac = 0.0
+    if atkWeapon and atkWeapon:isValid() and types.Weapon.objectIsInstance(atkWeapon) then
+        local wtPen = types.Weapon.record(atkWeapon).type
+        if wtPen == types.Weapon.TYPE.SpearTwoWide or wtPen == types.Weapon.TYPE.ShortBladeOneHand then penFrac = 0.25
+        elseif wtPen == types.Weapon.TYPE.AxeTwoHand or wtPen == types.Weapon.TYPE.BluntTwoClose then penFrac = 0.30 end
+    end
+    if penFrac > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
     if arMitigation > 0 then
         attack.damage.health = math.max(1.0, attack.damage.health - arMitigation)
     end
@@ -610,13 +621,16 @@ I.Combat.addOnHitHandler(onHit)
 
 -- NPC Directional Swing AI Helpers
 local function isUsingMelee()
+    if not types.NPC.objectIsInstance(self) then
+        return false
+    end
     if types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then
         return false
     end
     local equip = types.Actor.getEquipment(self)
     local weapon = equip[types.Actor.EQUIPMENT_SLOT.CarriedRight]
-    if not weapon then
-        return true
+    if not weapon or not weapon:isValid() then
+        return false
     end
     if types.Weapon.objectIsInstance(weapon) then
         return not RANGED_TYPES[types.Weapon.record(weapon).type]
