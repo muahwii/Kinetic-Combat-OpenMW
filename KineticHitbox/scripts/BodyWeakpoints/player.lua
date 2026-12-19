@@ -3,6 +3,7 @@ local pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, leg
 local input = require('openmw.input')
 local self = require('openmw.self')
 local types = require('openmw.types')
+local nearby = require('openmw.nearby')
 local util = require('openmw.util')
 local core = require('openmw.core')
 local L = core.l10n('PrecisionAndMomentum')
