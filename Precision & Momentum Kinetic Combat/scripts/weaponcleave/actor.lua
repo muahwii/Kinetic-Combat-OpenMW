@@ -129,12 +129,14 @@ local pendingCleaveFatigue = 0
 local function estimateActorArmorRating()
     local total = 0
     for _, slot in pairs(Actor.EQUIPMENT_SLOT) do
+        if slot ~= Actor.EQUIPMENT_SLOT.CarriedLeft then
         local ok, item = pcall(function() return Actor.getEquipment(self, slot) end)
         if ok and item and item:isValid() and Armor.objectIsInstance(item) then
             local rec = Armor.record(item)
             if rec and rec.baseArmor then
                 total = total + (rec.baseArmor * 0.35)
             end
+        end
         end
     end
     return total
@@ -215,7 +217,7 @@ hasShield = function()
     local ok, shield = pcall(function()
         return Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedLeft)
     end)
-    return ok and shield and shield:isValid() and Armor.objectIsInstance(shield)
+    return ok and shield and shield:isValid() and Armor.objectIsInstance(shield) and Armor.record(shield).type == Armor.TYPE.Shield
 end
 
 local pm_lastShieldBlockTime = -100
