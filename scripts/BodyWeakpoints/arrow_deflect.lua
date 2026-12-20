@@ -20,7 +20,9 @@ local SKILLS = {
 
 local function meleeState()
     if types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then return false, false, nil end
-    local r = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    if not types.NPC.objectIsInstance(self) then return true, true, 'handtohand' end
+    local ok, r = pcall(types.Actor.getEquipment, self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    if not ok then return false, false, nil end
     if not r or not r:isValid() then return true, true, 'handtohand' end
     if not types.Weapon.objectIsInstance(r) then return false, false, nil end
     local rec = types.Weapon.record(r)

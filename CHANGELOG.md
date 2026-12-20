@@ -1,3 +1,7 @@
+## v1.8.5
+- Added humanoid actor safety guards to arrow deflection equipment checks and disarmed weapon recovery so non-humanoid creatures never trigger equipment slot errors.
+- Cleaned up duplicate entries and non-ASCII characters in CHANGELOG.md.
+
 ## v2.0.5
 - Fixed Ordinators and other shield-bearing guards being treated as backline healers, which made them constantly draw and sheathe their weapons while running around the player.
 - Stopped shield-equipped melee NPCs from backpedaling or strafing sideways once inside melee range.
@@ -10,8 +14,6 @@
 
 ## v1.7.3
 - **Claymore Swing Freeze & OpenMW 0.51 Spell Record Fix:** Fixed an invalid spell record lookup (invalid map<K, T> key) when applying swing drag, weapon weight burden, and limb debuffs, and removed corrupted header prefixes and UTF-8 BOM bytes introduced in v1.7.2.
-## v1.7.3
-- **Claymore Swing Freeze & OpenMW 0.51 Spell Record Fix:** Fixed an invalid spell record lookup (invalid map<K, T> key) when applying swing drag, weapon weight burden, and limb debuffs, and removed corrupted header prefixes introduced in v1.7.2.
 ## v1.7.2
 - **Mid-Air Arrow Slicing & Unarmed Catching:** Releasing a melee swing right as an incoming arrow, bolt, or thrown weapon reaches you deflects it out of mid-air with steel clash sparks and audio, while timing an unarmed Hand-to-Hand strike snatches the projectile directly into your inventory.
 - **Weapon Skill, Agility & Fatigue Deflection Rolls:** Deflection success scales with your active melee weapon skill, Agility, and current fatigue, with a configurable 20% chance for splintered shrapnel to graze you for half damage.
@@ -22,7 +24,7 @@
 - **Mid-Swing Feint / Cancel via Ready Weapon:** Pressing Ready Weapon during a windup or the opening frames of a swing cleanly aborts the attack for 6 fatigue, letting you cancel swings before hitting walls or allies without extra keybinds.
 - **Airborne, High-Ground & Vertical Look-Pitch Strikes:** Attacking while airborne (+22% damage, +12 fatigue shock) or from higher elevation (+15% damage, +7 fatigue shock) adds downward momentum, while looking upward or downward dynamically biases 3D hit detection toward the target's head or legs.
 - **Directional Footwork Leverage (Forward Step-In & Backpedal):** Stepping forward into a swing adds +12% impact damage and +8 fatigue shock, while swinging while retreating reduces leverage by 10%.
-- **Combo Rhythm Cadence & Rotational Swing Torque:** Chaining follow-up swings within 0.15sÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“0.65s after a swing finishes grants +10% rhythm damage and +6 poise shock, and sweeping your camera horizontally into a swing adds up to +15% rotational torque bonus.
+- **Combo Rhythm Cadence & Rotational Swing Torque:** Chaining follow-up swings within 0.15s-0.65s after a swing finishes grants +10% rhythm damage and +6 poise shock, and sweeping your camera horizontally into a swing adds up to +15% rotational torque bonus.
 - **Sweet-Spot Follow-Through & Shield-Block Batter:** Clean outer sweet-spot hits preserve +15% extra cleave carry-through, and heavy blows against raised shields transfer blunt stamina shock and knockback to the blocker.
 - **Counter-Swing Interrupts & Guard-Crushed Disarms:** Striking an enemy mid-windup interrupts their attack and staggers them, while hitting the arm of a stamina-depleted opponent deterministically disarms them with lateral weapon scatter and metallic clatter.
 - **Squad Shield-Wall, Line-Replacement, Backline Caster & Healer AI:** Shield-bearing frontliners form a semi-circle shield wall to box the player in and slide into open gaps when allies fall, rogues circle-strafe toward your rear backstab cone, healers hang back behind the shield line to pulse group heals for injured teammates, and offensive casters hold behind the wall to select and channel offensive spells while they have magicka.

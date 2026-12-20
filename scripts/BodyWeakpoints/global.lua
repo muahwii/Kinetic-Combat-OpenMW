@@ -104,7 +104,7 @@ return {
         BodyWeakpoints_PickupWeapon = function(data)
             local target = data and data.target
             local weapon = data and data.weapon
-            if not target or not target:isValid() or types.Actor.isDead(target) then return end
+            if not target or not target:isValid() or types.Actor.isDead(target) or not types.NPC.objectIsInstance(target) then return end
             if not weapon or not weapon:isValid() or weapon.cell ~= target.cell then return end
             if (weapon.position - target.position):length() > 140 then return end
             pcall(function()
