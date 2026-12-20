@@ -746,25 +746,33 @@ local function pm_updateSquadTactics()
     if types.NPC.objectIsInstance(self) then
         local rec = types.NPC.record(self)
         clsLower = string.lower((rec and rec.class) or '')
-        isHealerRole = (string.find(clsLower, 'healer', 1, true) ~= nil or clsLower == 'priest' or clsLower == 'monk' or clsLower == 'pilgrim' or clsLower == 'savant' or clsLower == 'cleric')
-        if not isHealerRole then
-            pcall(function()
-                local spList = types.Actor.spells(self)
-                for i = 1, #spList do
-                    local spRec = spList[i]
-                    if spRec.type == core.magic.SPELL_TYPE.Spell and spRec.effects then
-                        for _, eff in ipairs(spRec.effects) do
-                            if eff.id == core.magic.EFFECT_TYPE.RestoreHealth then
-                                isHealerRole = true
-                                break
+        local eqLeft = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+        local eqRight = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+        local hasFrontlineGear = (eqLeft and eqLeft:isValid() and types.Armor.objectIsInstance(eqLeft) and types.Armor.record(eqLeft).type == types.Armor.TYPE.Shield)
+            or (eqRight and eqRight:isValid() and types.Weapon.objectIsInstance(eqRight))
+        local isGuardClass = (string.find(clsLower, 'guard', 1, true) ~= nil or string.find(clsLower, 'ordinator', 1, true) ~= nil or clsLower == 'warrior' or clsLower == 'knight' or clsLower == 'crusader' or clsLower == 'barbarian' or clsLower == 'scout' or clsLower == 'archer')
+
+        if not hasFrontlineGear and not isGuardClass then
+            isHealerRole = (string.find(clsLower, 'healer', 1, true) ~= nil or clsLower == 'priest' or clsLower == 'monk' or clsLower == 'pilgrim' or clsLower == 'savant' or clsLower == 'cleric')
+            if not isHealerRole then
+                pcall(function()
+                    local spList = types.Actor.spells(self)
+                    for i = 1, #spList do
+                        local spRec = spList[i]
+                        if spRec.type == core.magic.SPELL_TYPE.Spell and spRec.effects then
+                            for _, eff in ipairs(spRec.effects) do
+                                if eff.id == core.magic.EFFECT_TYPE.RestoreHealth then
+                                    isHealerRole = true
+                                    break
+                                end
                             end
                         end
+                        if isHealerRole then break end
                     end
-                    if isHealerRole then break end
-                end
-            end)
+                end)
+            end
+            isCasterRole = (not isHealerRole) and (clsLower == 'mage' or clsLower == 'sorcerer' or clsLower == 'warlock' or clsLower == 'witch' or clsLower == 'necromancer' or clsLower == 'enchanter' or clsLower == 'witchhunter')
         end
-        isCasterRole = (not isHealerRole) and (clsLower == 'mage' or clsLower == 'sorcerer' or clsLower == 'warlock' or clsLower == 'witch' or clsLower == 'necromancer' or clsLower == 'enchanter' or clsLower == 'witchhunter')
     end
     local pDist = math.sqrt(pDistSq)
     local myAngle = math.atan2(sp.x - pp.x, sp.y - pp.y)
@@ -910,7 +918,7 @@ local function pm_updateSquadTactics()
                     local nowSim = core.getSimulationTime()
                     if pm_casterChannelTimer <= 0 and (nowSim - (pm_lastCasterVolley or -10)) >= 2.2 then pm_lastCasterVolley = nowSim; pm_casterChannelTimer = 1.0 end
                 end
-                pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
+                if pDist > 135 then pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0) end
             else
                 pm_isBacklineCaster = false
                 if types.Actor.getStance(self) == types.Actor.STANCE.Spell then pcall(types.Actor.setStance, self, types.Actor.STANCE.Weapon) end
@@ -926,20 +934,12 @@ local function pm_updateSquadTactics()
         elseif hasShield or hasAlliedBackline then
             if backlineThreatened then
                 pm_squadSprint = true
-                if pDist > 105 then pm_squadMove = 1 end
-                pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
-            else
+                if pDist > 115 then pm_squadMove = 1 end
+                if pDist > 135 then pm_squadSide = leftCrowded and 1 or (rightCrowded and -1 or 0) end
+            elseif pDist > 145 then
+                pm_squadMove = 1
                 if frontBlocked then
                     pm_squadSide = leftCrowded and 1 or -1
-                elseif not leftCrowded and rightCrowded then
-                    pm_squadSide = -1
-                elseif not rightCrowded and leftCrowded then
-                    pm_squadSide = 1
-                end
-                if pDist > 145 then
-                    pm_squadMove = 1
-                elseif pDist < 105 then
-                    pm_squadMove = -1
                 end
             end
         end
