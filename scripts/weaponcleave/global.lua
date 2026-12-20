@@ -5,7 +5,7 @@ local util = require('openmw.util')
 
 local dragSpellIds = {}
 local traumaSpellIds = {}
-local hitstopUntil = 0.0
+local hitstopTimer = 0.0
 local pm_hasExternalHitstop = false
 if core.contentFiles and core.contentFiles.list then
     for _, cf in ipairs(core.contentFiles.list) do
@@ -59,9 +59,8 @@ end
 
 local function onApplySwingDrag(data)
     if not data or not data.player or not data.player:isValid() then return end
-    local stacks = math.min(4, math.max(1, data.extraHits or 1))
-    local slowAmt = math.max(1, math.floor(stacks * (data.slowPerStack or 12)))
-    data.player:sendEvent('WeaponCleave_ReceiveDrag', { slowAmount = slowAmt, duration = 1.0 })
+    local spellId = getDragSpell(data.extraHits or 1, data.slowPerStack)
+    if spellId then data.player:sendEvent('WeaponCleave_ReceiveDrag', { spellId = spellId }) end
 end
 
 local function onApplyTraumaSpell(data)
@@ -73,8 +72,8 @@ end
 local function spawnHitReactionSparks(pos, scale)
     if not pos or not world.vfx or type(world.vfx.spawn) ~= 'function' then return end
     local s = scale or 0.75
-    pcall(world.vfx.spawn, 'meshes/e/magic_hit_dst.nif', pos, { scale = s })
-    pcall(world.vfx.spawn, 'meshes/e/magic_hit_f.nif', pos + util.vector3(0, 0, 4), { scale = s * 0.85 })
+    pcall(world.vfx.spawn, 'meshes\\e\\magic_hit_shock.nif', pos, { scale = s })
+    pcall(world.vfx.spawn, 'meshes\\e\\magic_spark_shock.nif', pos + util.vector3(0, 0, 4), { scale = s * 0.85 })
 end
 
 local function onKineticFX(data)
@@ -114,7 +113,7 @@ local function onKineticFX(data)
         if core.sound and core.sound.playSound3d then pcall(core.sound.playSound3d, 'SwishM', pos, { volume = 0.95, pitch = 1.35 }) end
     end
     if allowHitstop and (not pm_hasExternalHitstop) and world.setSimulationTimeScale then
-        hitstopUntil = core.getRealTime() + 0.025
+        hitstopTimer = 0.025
         pcall(world.setSimulationTimeScale, 0.08)
     end
 end
@@ -135,7 +134,8 @@ end
 
 local function onSetWeaponBurden(data)
     if not data or not data.player or not data.player:isValid() then return end
-    data.player:sendEvent('PM_ReceiveWeaponBurden', { slowAmt = data.slowAmt })
+    local spellId = getBurdenSpell(data.slowAmt)
+    if spellId then data.player:sendEvent('PM_ReceiveWeaponBurden', { spellId = spellId }) end
 end
 
 local function onPushActor(data)
@@ -146,22 +146,21 @@ end
 return {
     engineHandlers = {
         onUpdate = function(dt)
-            if hitstopUntil > 0 and core.getRealTime() >= hitstopUntil then
-                hitstopUntil = 0
-                if world.setSimulationTimeScale then pcall(world.setSimulationTimeScale, 1.0) end
+            if hitstopTimer > 0 then
+                local realStep = math.max(0.004, dt / 0.08)
+                hitstopTimer = hitstopTimer - realStep
+                if hitstopTimer <= 0 then
+                    hitstopTimer = 0
+                    if world.setSimulationTimeScale then pcall(world.setSimulationTimeScale, 1.0) end
+                end
             end
         end,
         onSave = function()
-            return { dragSpellIds = dragSpellIds, traumaSpellIds = traumaSpellIds, burdenSpellIds = burdenSpellIds }
-        end,
-        onNewGame = function()
-            hitstopUntil = 0
-            if world.setSimulationTimeScale then pcall(world.setSimulationTimeScale, 1.0) end
+            return {}
         end,
         onLoad = function(d)
-            hitstopUntil = 0
             if world.setSimulationTimeScale then pcall(world.setSimulationTimeScale, 1.0) end
-            dragSpellIds = (d and d.dragSpellIds) or {}; traumaSpellIds = (d and d.traumaSpellIds) or {}; burdenSpellIds = (d and d.burdenSpellIds) or {}
+            dragSpellIds = {}; traumaSpellIds = {}; burdenSpellIds = {}
         end,
     },
     eventHandlers = {

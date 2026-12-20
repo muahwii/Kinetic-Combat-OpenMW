@@ -62,7 +62,7 @@ function M.tryDeflect(attack, showMsg, rumble)
     if fat and cost > 0 then fat.current = math.max(0, fat.current - cost) end
 
     if secDef:get('useSkillRoll') ~= false then
-        local sv = (types.NPC.objectIsInstance(self) and sk and types.NPC.stats.skills[sk] and types.NPC.stats.skills[sk](self).modified) or 30
+        local sv = (sk and types.NPC.stats.skills[sk] and types.NPC.stats.skills[sk](self).modified) or 30
         local av = types.Actor.stats.attributes.agility(self).modified or 30
         local fr = (fat and fat.base > 0) and math.max(0, math.min(1, fat.current / fat.base)) or 1
         local ch = math.max(8, math.min(95, ((sv * 0.6) + (av * 0.4)) * (0.75 + 0.5 * fr)))
@@ -73,10 +73,7 @@ function M.tryDeflect(attack, showMsg, rumble)
     end
 
     local hDmg, fDmg = (attack.damage and attack.damage.health) or 0, (attack.damage and attack.damage.fatigue) or 0
-    local isThrown = attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) and (types.Weapon.record(attack.weapon).type == types.Weapon.TYPE.MarksmanThrown)
-    local ammoId = nil
-    if type(attack.ammo) == 'string' then ammoId = attack.ammo elseif attack.ammo ~= nil then local okA, idA = pcall(function() return attack.ammo.recordId end); if okA and idA then ammoId = idA end end
-    local recId = ammoId or (isThrown and attack.weapon.recordId or nil)
+    local recId = (type(attack.ammo) == 'string' and attack.ammo) or (attack.ammo and attack.ammo:isValid() and attack.ammo.recordId) or (attack.weapon and attack.weapon:isValid() and attack.weapon.recordId)
     if unarmed and secDef:get('catchUnarmed') ~= false then
         attack.successful = false
         if attack.damage then attack.damage.health, attack.damage.fatigue, attack.damage.magicka = 0, 0, 0 end

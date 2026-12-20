@@ -1,7 +1,6 @@
 local util = require('openmw.util')
 local world = require('openmw.world')
 local core = require('openmw.core')
-local types = require('openmw.types')
 
 local BURDEN_MAGNITUDE = 1000
 local BURDEN_DURATION = 5
@@ -12,7 +11,7 @@ local WEAKNESS_DURATION = 2
 local headWeaknessSpellId = nil
 
 local function ensureBurdenSpell()
-    if burdenSpellId and core.magic.spells.records[burdenSpellId] then
+    if burdenSpellId then
         return burdenSpellId
     end
     local draft = core.magic.spells.createRecordDraft({
@@ -34,34 +33,20 @@ local function ensureBurdenSpell()
 end
 
 local function ensureHeadWeaknessSpell()
-    if headWeaknessSpellId and core.magic.spells.records[headWeaknessSpellId] then
+    if headWeaknessSpellId then
         return headWeaknessSpellId
     end
     local draft = core.magic.spells.createRecordDraft({
-        name = 'Concussion (4s Blind & 10s Ear Ringing)',
+        name = 'Concussion (Weakness to Normal Weapons)',
         type = core.magic.SPELL_TYPE.Spell,
         cost = 0,
         effects = {
             {
                 id = core.magic.EFFECT_TYPE.WeaknessToNormalWeapons,
                 range = core.magic.RANGE.Self,
-                duration = 4,
+                duration = WEAKNESS_DURATION,
                 magnitudeMin = WEAKNESS_MAGNITUDE,
                 magnitudeMax = WEAKNESS_MAGNITUDE,
-            },
-            {
-                id = core.magic.EFFECT_TYPE.Blind,
-                range = core.magic.RANGE.Self,
-                duration = 4,
-                magnitudeMin = 45,
-                magnitudeMax = 45,
-            },
-            {
-                id = core.magic.EFFECT_TYPE.Sound,
-                range = core.magic.RANGE.Self,
-                duration = 10,
-                magnitudeMin = 75,
-                magnitudeMax = 75,
             }
         }
     })
@@ -70,15 +55,17 @@ local function ensureHeadWeaknessSpell()
 end
 
 local function onDisarmActor(data)
-    if not data then return end
     local target = data.target or data.player
     local weapon = data.weapon
     if not target or not target:isValid() then return end
     if not weapon or not weapon:isValid() then return end
 
     local yaw = target.rotation:getYaw()
-    local dropOffset = util.vector3(math.sin(yaw) * 22, math.cos(yaw) * 22, 42)
-    if target.cell then pcall(function() weapon:teleport(target.cell, target.position + dropOffset) end) end
+    local dropOffset = util.vector3(math.sin(yaw) * 35, math.cos(yaw) * 35, 10)
+    weapon:teleport(target.cell, target.position + dropOffset)
+    if not types.Player.objectIsInstance(target) then
+        target:sendEvent('BodyWeakpoints_DisarmedWeaponInfo', { weapon = weapon })
+    end
 end
 
 local function onLegBurden(data)
@@ -113,21 +100,22 @@ return {
         end,
     },
     eventHandlers = {
-        PM_ChipArmorCondition = function(data)
-            if not data or not data.actor or not data.actor:isValid() then return end
-            local mult = data.multiplier or 0.85
-            local eq = types.Actor.getEquipment(data.actor)
-            if not eq then return end
-            for _, item in pairs(eq) do
-                if item and item:isValid() and types.Armor.objectIsInstance(item) then
-                    local okD, iData = pcall(types.Item.itemData, item)
-                    if okD and iData and iData.condition and iData.condition > 0 then
-                        iData.condition = math.max(0, math.floor(iData.condition * mult))
-                    end
-                end
-            end
-        end,
         BodyWeakpoints_Disarm = onDisarmActor,
+        BodyWeakpoints_PickupWeapon = function(data)
+            local target = data and data.target
+            local weapon = data and data.weapon
+            if not target or not target:isValid() or types.Actor.isDead(target) then return end
+            if not weapon or not weapon:isValid() or weapon.cell ~= target.cell then return end
+            if (weapon.position - target.position):length() > 140 then return end
+            pcall(function()
+                weapon:moveInto(types.Actor.inventory(target))
+                local eq = types.Actor.getEquipment(target)
+                if not eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] then
+                    eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] = weapon
+                    types.Actor.setEquipment(target, eq)
+                end
+            end)
+        end,
         BodyWeakpoints_RequestBurden = onLegBurden,
         BodyWeakpoints_RequestHeadWeakness = onHeadWeakness,
     }

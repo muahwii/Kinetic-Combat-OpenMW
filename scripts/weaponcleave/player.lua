@@ -1,7 +1,5 @@
 local onShieldBlocked
 local consumeRiposteMult
-local activeSwing = nil
-local pm_rayIgnoreList, pm_rayOpts, pm_compat, pm_lastClashTime, pm_getVrHandYaw
 local I = require('openmw.interfaces')
 local function pm_getNativeFlickMult() if I.OpenMWNative and I.OpenMWNative.getMouseVelocity then local v=I.OpenMWNative.getMouseVelocity(); local spd=(v and v.peakSpeed) or 0; if spd > 900 then local mult = 1.0 + math.min(0.20, (spd - 900) / 13000.0); if I.OpenMWNative.setOverlayBanner then I.OpenMWNative.setOverlayBanner(string.format("KINETIC FLICK! %.0f px/s (+%.0f%% DMG)", spd, (mult-1)*100), 1400) end; return mult end end return 1.0 end
 local function pm_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end
@@ -39,10 +37,6 @@ local function getBeta(key, fallback)
     return v
 end
 
-local pm_lastHostileScanTime = -10
-local pm_cachedHostileCount = 0
-local pm_momentumStacks = 0
-local pm_lastSwingEndTime = -10
 local pm_slipCounterUntil = 0
 local pm_slipCooldownUntil = 0
 local pm_enemySwingTracker = {}
@@ -61,23 +55,17 @@ local function pm_isProtectedAllyInCombat(target)
     if not target or not target:isValid() or target.id == self.id then return false end
     if not types.NPC.objectIsInstance(target) and not types.Creature.objectIsInstance(target) then return false end
 
-    -- Cached hostile-engagement scan (0.15s TTL) to avoid O(N^2) nested actor loops in large crowds
-    local nowHostile = core.getSimulationTime()
-    if (nowHostile - (pm_lastHostileScanTime or -10)) >= 0.15 then
-        pm_lastHostileScanTime = nowHostile
-        pm_cachedHostileCount = 0
-        for _, act in ipairs(nearby.actors) do
-            if act.id ~= self.id and act:isValid() and not Actor.isDead(act) then
-                if (act.position - self.position):length() <= 650 and Actor.getStance(act) ~= Actor.STANCE.Nothing then
-                    pm_cachedHostileCount = pm_cachedHostileCount + 1
-                    if pm_cachedHostileCount >= 2 then break end
-                end
+    -- Only active when at least one other hostile actor is engaged nearby (preserves out-of-combat ghost/summon hitting)
+    local hasHostileCombat = false
+    for _, act in ipairs(nearby.actors) do
+        if act.id ~= self.id and act.id ~= target.id and act:isValid() and not Actor.isDead(act) then
+            if (act.position - self.position):length() <= 650 and Actor.getStance(act) ~= Actor.STANCE.Nothing then
+                hasHostileCombat = true
+                break
             end
         end
     end
-    local targetIsEngaged = (Actor.getStance(target) ~= Actor.STANCE.Nothing)
-    local hasHostileCombat = ((pm_cachedHostileCount or 0) - (targetIsEngaged and 1 or 0)) > 0
-    if not hasHostileCombat and not (activeSwing and activeSwing.isWhiffStart) then return false end
+    if not hasHostileCombat then return false end
 
     -- Check if target is friendly/neutral (not in weapon/spell hostile stance toward player)
     if types.NPC.objectIsInstance(target) then
@@ -107,6 +95,12 @@ local pm_lastBetaSync = 0
 
 local function pm_syncBetaFlagsToActors(now)
     if (now - pm_lastBetaSync) < 1.0 then return end
+pcall(function()
+    settings:subscribe(async:callback(function()
+        pm_lastFlagSyncTime = -99
+        pm_syncBetaFlagsToActors(core.getSimulationTime())
+    end))
+end)
     pm_lastBetaSync = now
     local flags = {
         enableBladeClash = getBeta('enableBladeClash', true),
@@ -175,6 +169,7 @@ local TWO_HAND_ANIM_GROUPS = {
     'weapononehand',
 }
 
+local activeSwing = nil
 local wasAttackHeld = false
 local wasInWeaponStance = false
 local stanceReadyTime = 0
@@ -231,7 +226,7 @@ local function getReach(weapon)
     return (BASE_REACH * ((rec and rec.reach) or 1.0)) + buffer
 end
 
-local function isTwoHandedMeleeWeapon(weapon)
+ function isTwoHandedMeleeWeapon(weapon)
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
         return false
     end
@@ -373,10 +368,8 @@ local function getArmorPenPowerMult(wt)
 end
 
 local function getSweetSpotProfile(weapon, dist, maxRange, isFirstTarget)
-    if pm_isDaggerWeaponPlayer(weapon) and lastChargeDuration >= PM_DAGGER_MIN_HOLD_PLAYER then
-        return 1.15, 0, 0.30
-    end
     if not getSetting('sweetSpotsEnabled', true) then
+    if pm_isDaggerWeaponPlayer(weapon) and lastChargeDuration >= PM_DAGGER_MIN_HOLD_PLAYER then return 1.15, 0, 0.30 end
         return 1.0, 0, 0.0
     end
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
@@ -486,7 +479,6 @@ local function pm_getFatigueFormFactor()
     return math.max(0.0, ratio / 0.25)
 end
 local pm_stingTimer = 0
-local pm_stingDuration = 0.16
 local pm_stingPitch = 0
 local pm_stingRoll  = 0
 
@@ -594,19 +586,17 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local dz = targetMidZ - pivotZ
     local dist3D = math.sqrt((centerDist * centerDist) + (dz * dz))
 
-    local isCreature = types.Creature.objectIsInstance(actor)
-    local bodyRadius = isCreature and math.min(95.0, math.max(hx, hy) * 0.75) or math.min(54.0, math.max(hx, hy) * 0.65)
+    local bodyRadius = math.min(54.0, math.max(hx, hy) * 0.65)
     local surfaceDist = math.max(1.0, dist3D - bodyRadius)
     if surfaceDist > maxRange then return nil end
 
-    -- Exact crosshair slope projection (clamped at +/- 77 deg) for steep aerial & underwater tracking
-    local clampedPitch = math.max(-1.35, math.min(1.35, aimPitch or 0.0))
+    -- Exact crosshair slope projection (clamped at +/- 55 deg) for steep aerial & downhill tracking
+    local clampedPitch = math.max(-0.96, math.min(0.96, aimPitch or 0.0))
     local bladeZ = pivotZ - (math.tan(clampedPitch) * centerDist)
 
-    local isLowOrAquatic = isCreature and (hz <= 42.0 or (myPos.z - actPos.z) >= 24.0)
     local isChop = activeSwing and (activeSwing.attackType == 'chop')
-    local zPadBottom = isLowOrAquatic and 78.0 or (isChop and 34.0 or 22.0)
-    local zPadTop = isLowOrAquatic and 68.0 or (isChop and 36.0 or 24.0)
+    local zPadBottom = isChop and 34.0 or 22.0
+    local zPadTop = isChop and 36.0 or 24.0
     local minZ = actPos.z - zPadBottom
     local maxZ = actPos.z + math.max(42.0, fullHeight) + zPadTop
 
@@ -629,9 +619,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
             local rayEnd = util.vector3(actPos.x, actPos.y, targetMidZ)
             local okRay, ray = pcall(nearby.castRay, rayStart, rayEnd, pm_rayOpts)
             if okRay and ray and ray.hit and pm_isSolidObstacle(ray.hitObject) then
-                if not isLowOrAquatic then
-                    losOk = false
-                end
+                losOk = false
             end
             activeSwing.losCache[actor.id] = losOk
         end
@@ -741,7 +729,7 @@ local function onCleaveTrigger(data)
         local bestDist   = maxRange1H + 1
 
         for _, actor in ipairs(nearby.actors) do
-            if actor:isValid() and actor.id ~= self.id and actor.id ~= data.primaryTargetId and not pm_isProtectedAllyInCombat(actor) then
+            if actor:isValid() and actor.id ~= self.id and actor.id ~= data.primaryTargetId then
                 local isAlive = true
                 local okDead, deadVal = pcall(function() return Actor.isDead(actor) end)
                 if okDead and deadVal then isAlive = false end
@@ -765,7 +753,6 @@ local function onCleaveTrigger(data)
                 attacker = self,
                 weapon = weapon,
                 damage = math.max(1, math.floor(cleaveDmg * pm_getNativeFlickMult() + 0.5)),
-                isFirstTarget = false,
                 nonLethal = getSetting('nonLethalSecondary', true),
             })
             local fatiguePerHit, slowPerStack = getEffectiveSlowAndFatigue(weapon)
@@ -1008,7 +995,6 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             end
         end
 
-        local isSlipCounter = false
         local slipMult = 1.0
         if getBeta('enableSlipCounter1H', true) and pm_isOneHandCleaveWeapon(activeSwing.weapon) and core.getSimulationTime() <= pm_slipCounterUntil then
             isSlipCounter = true
@@ -1024,6 +1010,9 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             if isAirborne or heightAdv >= 36.0 then
                 plungeMult = isAirborne and 1.22 or 1.15
                 fatigueBonus = fatigueBonus + (isAirborne and 12 or 7)
+                if isFirstTargetOfSwing and getBeta('enableMomentumPoise', true) then
+                    pm_momentumStacks = math.min(4, pm_momentumStacks + 1)
+                end
             end
             local fwdMove = (self.controls and self.controls.movement) or 0
             if fwdMove > 0.5 then
@@ -1096,8 +1085,6 @@ local function onUpdate(dt)
     end
     wasInWeaponStance = inWeaponStance
 
-    pm_checkPresetsAndMaintenance(now)
-
     local weapon = inWeaponStance and Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight) or nil
     local validTwoHander = isDragEligibleWeapon(weapon)
 
@@ -1133,15 +1120,13 @@ local function onUpdate(dt)
     elseif wasAttackHeld and not held then
         lastChargeDuration = now - windupStart
         local isGeneratedGripRecord = weapon and weapon:isValid() and (string.find(tostring(weapon.recordId or ""), "^Generated:") ~= nil)
-        if not isGeneratedGripRecord then
-            local is1H = pm_isOneHandCleaveWeapon(weapon)
-            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * (is1H and 1.15 or 1.0)
+        if not pm_isOneHandCleaveWeapon(weapon) and not isGeneratedGripRecord then
+            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon)
             local staffChargeOk = (not isStaffWeapon(weapon)) or (lastChargeDuration >= 1.0)
             if staffChargeOk and getSetting('allowWhiffDrag', true) and (now - lastSwingStartTime) >= cooldown then
                 local charge = math.min(1.0, math.max(0.35, (now - windupStart) / (0.65 * getHeavyWeaponSwingMult(weapon))))
                 pendingRelease = {
-                    readyAt = is1H and (now + 0.04) or now,
-                    expires = now + 0.16,
+                    expires = now + 0.12,
                     charge = charge,
                 }
             end
@@ -1152,7 +1137,7 @@ local function onUpdate(dt)
     if pendingRelease and not held then
         if now > pendingRelease.expires or activeSwing then
             pendingRelease = nil
-        elseif now >= (pendingRelease.readyAt or 0) and (isSingleTargetDragWeapon(weapon) or (not pm_isDaggerWeaponPlayer(weapon) and isTwoHandAnimPlaying())) then
+        elseif isSingleTargetDragWeapon(weapon) or (not pm_isOneHandCleaveWeapon(weapon) and not pm_isDaggerWeaponPlayer(weapon) and isTwoHandAnimPlaying()) then
             local baseDmg = getWhiffBaseDamage(weapon, pendingRelease.charge)
 
             local sincePrevEnd = now - (pm_lastSwingEndTime or -10)
@@ -1164,7 +1149,7 @@ local function onUpdate(dt)
                 weapon = weapon,
                 currentDamage = baseDmg,
                 decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
-                maxRange = pm_isOneHandCleaveWeapon(weapon) and getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE) or getReach(weapon),
+                maxRange = pm_isOneHandCleaveWeapon(weapon) and PM_1H_CLEAVE_RANGE or getReach(weapon),
                 prevYaw = self.rotation:getYaw(),
                 extraHits = 0,
                 hasFirstTarget = false,
@@ -1177,6 +1162,10 @@ local function onUpdate(dt)
         end
     end
 
+    pm_checkPresetsAndMaintenance(now)
+    pm_updateDrawnWeaponSpeed(now)
+    pm_syncBetaFlagsToActors(now)
+    pm_updateSlipAndEnemySwings(now)
     if not activeSwing then return end
     if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
         activeSwing.wallHit = true
@@ -1240,18 +1229,7 @@ consumeRiposteMult = function()
 end
 
 local function reset()
-    pm_clearWeaponBurden()
-    if pm_swingDragAmt > 0 then
-        local spd = Actor.stats and Actor.stats.attributes and Actor.stats.attributes.speed(self)
-        if spd then spd.modifier = (spd.modifier or 0) + pm_swingDragAmt end
-        pm_swingDragAmt = 0
-    end
-    pm_swingDragTimer = 0
-    pm_momentumStacks = 0; pm_slipCounterUntil = 0; pm_slipCooldownUntil = 0
-    pm_lastSwingEndTime = -10
-    pm_enemySwingTracker = {}
-    pm_stingTimer = 0
-    if camera and camera.setExtraPitch and camera.setExtraRoll then pcall(camera.setExtraPitch, 0); pcall(camera.setExtraRoll, 0) end
+    pm_momentumStacks = 0; pm_slipCounterUntil = 0
     activeSwing = nil
     wasAttackHeld = false
     wasInWeaponStance = false
@@ -1265,8 +1243,7 @@ end
 return {
     engineHandlers = {
         onUpdate = function(dt) pm_profBegin('PrecisionMomentum_Update'); onUpdate(dt); pm_profEnd('PrecisionMomentum_Update') end,
-        onSave = function() return { appliedBurdenAmt = pm_appliedBurdenAmt, swingDragAmt = pm_swingDragAmt } end,
-        onLoad = function(d) if d then pm_appliedBurdenAmt = d.appliedBurdenAmt or 0; pm_swingDragAmt = d.swingDragAmt or 0 end; reset() end,
+        onLoad = reset,
         onInit = reset,
     },
     eventHandlers = {
@@ -1280,7 +1257,7 @@ return {
                 if pm_swingDragAmt > 0 then
                     spd.modifier = (spd.modifier or 0) + pm_swingDragAmt
                 end
-                pm_swingDragAmt = math.min(60, math.min(slow, math.max(0, (spd.modified or 30) - 8)))
+                pm_swingDragAmt = math.min(60, slow)
                 spd.modifier = (spd.modifier or 0) - pm_swingDragAmt
                 pm_swingDragTimer = math.max(pm_swingDragTimer, dur)
             end
@@ -1289,7 +1266,6 @@ return {
         PM_ReceiveWeaponBurden = function(data)
             pm_hasActiveBurden = true
         end,
-        WeaponCleave_Parried = function(data) local f = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(self); if f then f.current = math.max(0, f.current - ((data and data.fatigueDrain) or 5)) end end,
         WeaponCleave_GrantRiposte = function(data)
             local dur = (data and data.duration) or 1.6
             riposteExpiresAt = core.getSimulationTime() + dur

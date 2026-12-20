@@ -1,10 +1,10 @@
-# Precision And Momentum - True 3D Combat Overhaul (OpenMW) (v1.8.3)
+# Precision And Momentum - True 3D Combat Overhaul (OpenMW) (v1.6.0)
 
 **Dark & Darker-inspired physical melee overhaul for OpenMW 0.49, 0.50, and 0.51+.**
 
-Precision and Momentum replaces Morrowind's static point-and-click combat with deliberate, weighty melee physics where weapon reach, spacing, footwork, and armor pieces actually matterÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Âwhile keeping your Morrowind skills, fatigue, and RPG progression at the center of every fight.
+Precision and Momentum replaces Morrowind's static point-and-click combat with deliberate, weighty melee physics where weapon reach, spacing, footwork, and armor pieces actually matterâ€”while keeping your Morrowind skills, fatigue, and RPG progression at the center of every fight.
 
-## Core Combat Systems (v1.8.3)
+## Core Combat Systems (v1.6.0)
 - **3D Weapon Arcs & Ray-to-Mesh Hitboxes:** Swings trace real 3D weapon arcs and bounding-box/mesh surface hit zones (Head, Torso, Left/Right Arm, Legs) across humanoids, beasts, crawlers, and airborne creatures.
 - **Crossed Swings (Active Blade Clashes):** Opposing swings colliding mid-arc clash with sparks, metallic audio, and recoil.
 - **Momentum Chains & Poise Breaks:** Consecutive clean hits build kinetic momentum damage stacks and stagger enemies when their poise breaks.
