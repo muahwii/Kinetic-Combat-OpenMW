@@ -388,7 +388,7 @@ end
 local function tryDisarm()
     local equip = types.Actor.getEquipment(self)
     local weapon = equip[types.Actor.EQUIPMENT_SLOT.CarriedRight]
-    if not weapon or not types.Weapon.objectIsInstance(weapon) then
+    if not weapon or not types.Weapon.objectIsInstance(weapon) or types.Armor.objectIsInstance(weapon) then
         return false
     end
     bw_nativeRumble(0.85, 0.45, 200); core.sendGlobalEvent('BodyWeakpoints_Disarm', {
@@ -828,24 +828,92 @@ local function pm_updateOblivionShieldRaise(dt)
     end
     pm_wasShieldRaisePressed = wantRaise
 end
-local function pm_tryActiveShieldRaiseBlock(attack)
-    if not pm_shieldRaiseActive then return false end
+local pm_shieldMeshBoxCache = {}
+local function pm_getShieldMeshHitbox(pShield, shRec)
+    local recId = string.lower(tostring(pShield.recordId or ''))
+    if recId ~= '' and pm_shieldMeshBoxCache[recId] then
+        return pm_shieldMeshBoxCache[recId]
+    end
+    local wMesh, hMesh = 22.0, 28.0
+    if pShield.getBoundingBox then
+        local okB, box = pcall(function() return pShield:getBoundingBox() end)
+        if okB and box and box.halfSize then
+            local horiz = math.max(box.halfSize.x or 0, box.halfSize.y or 0)
+            local hz = box.halfSize.z or 0
+            if horiz > 2.0 then wMesh = math.max(12.0, math.min(44.0, horiz)) end
+            if hz > 2.0 then hMesh = math.max(14.0, math.min(56.0, hz)) end
+        end
+    end
+    local wt = (shRec and shRec.weight) or 10.0
+    local isTower = (string.find(recId, 'tower', 1, true) ~= nil) or (hMesh >= 36.0) or (wt >= 16.0)
+    local isBuckler = (not isTower) and ((string.find(recId, 'buckler', 1, true) ~= nil) or (wMesh <= 16.0 and hMesh <= 20.0) or (wt <= 6.0))
+    local widthNorm = math.max(0.0, math.min(1.0, (wMesh - 12.0) / 28.0))
+    local heightNorm = math.max(0.0, math.min(1.0, (hMesh - 14.0) / 38.0))
+    local out = {
+        minDot = isTower and 0.34 or (isBuckler and 0.62 or (0.60 - widthNorm * 0.24)),
+        levelPitchMax = isTower and 0.44 or (isBuckler and 0.26 or (0.28 + heightNorm * 0.16)),
+        edgePitchThresh = isTower and 0.11 or (isBuckler and 0.19 or (0.18 - heightNorm * 0.06)),
+        stamMult = isTower and 1.15 or (isBuckler and 0.80 or 1.0),
+        plateRadius = math.max(16.0, wMesh),
+    }
+    if recId ~= '' then pm_shieldMeshBoxCache[recId] = out end
+    return out
+end
+
+local function pm_tryDirectionalShieldBlock(attack, zone)
     if not attack or not attack.attacker or not attack.attacker:isValid() then return false end
     if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic then return false end
-    if not pm_playerHasShield() then return false end
+    if types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then return false end
 
+    local pShield = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+    if not pShield or not pShield:isValid() or not types.Armor.objectIsInstance(pShield) then return false end
+    local shRec = types.Armor.record(pShield)
+    if not shRec or shRec.type ~= types.Armor.TYPE.Shield then return false end
+
+    local shBox = pm_getShieldMeshHitbox(pShield, shRec)
+
+    -- Horizontal shield mesh coverage arc
     local dx = attack.attacker.position.x - self.position.x
     local dy = attack.attacker.position.y - self.position.y
     local dist = math.sqrt(dx * dx + dy * dy)
     if dist <= 0.001 then return false end
     local yaw = self.rotation:getYaw()
     local fwdDot = (dx * math.sin(yaw) + dy * math.cos(yaw)) / dist
-    if fwdDot < 0.45 then return false end
+    local effMinDot = pm_shieldRaiseActive and math.max(0.15, shBox.minDot - 0.12) or shBox.minDot
+    if fwdDot < effMinDot then return false end
 
+    -- Strict vertical shield mesh pitch matching (even when holding V, un-aimed head/leg hits still land)
+    local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
+    local aimedMatch = false
+    if zone == 'head' then
+        aimedMatch = (pitch <= -shBox.edgePitchThresh)
+    elseif zone == 'legs' then
+        aimedMatch = (pitch >= shBox.edgePitchThresh)
+    else
+        aimedMatch = (pitch >= -shBox.levelPitchMax and pitch <= shBox.levelPitchMax)
+    end
+    if not aimedMatch then return false end
+
+    -- 90% max block rate (10% slip-through) passively at 70-100+ skill; 100% within aimed shield box when actively holding V
     local blkSkill = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
     local fat = types.Actor.stats.dynamic.fatigue(self)
+    local fatRatio = (fat and fat.base and fat.base > 0) and math.max(0.25, math.min(1.0, fat.current / fat.base)) or 1.0
+    local shAR = shRec.baseArmor or 15
+    local rawChance = (blkSkill >= 70) and 90.0 or math.min(90.0, (30.0 + (blkSkill * 0.85) + (shAR * 0.10)) * (0.70 + 0.30 * fatRatio))
+    local blockChance = pm_shieldRaiseActive and 100.0 or math.max(25.0, math.min(90.0, rawChance))
+    if (math.random() * 100.0) > blockChance then
+        return false
+    end
+
+    local isRanged = (attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Ranged) or (attack.ammo ~= nil)
+    if not isRanged and attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
+        local wt = types.Weapon.record(attack.weapon).type
+        isRanged = (wt == types.Weapon.TYPE.MarksmanBow or wt == types.Weapon.TYPE.MarksmanCrossbow or wt == types.Weapon.TYPE.MarksmanThrown)
+    end
+
     local rawDmg = (attack.damage and attack.damage.health) or 10
-    local stamCost = math.max(2, math.floor(rawDmg * math.max(0.25, 0.75 - (blkSkill * 0.004)) + 0.5))
+    local activeStamMult = pm_shieldRaiseActive and 0.70 or 1.0
+    local stamCost = math.max(2, math.floor(rawDmg * math.max(0.25, 0.85 - (blkSkill * 0.005)) * shBox.stamMult * activeStamMult + 0.5))
     if fat then
         fat.current = math.max(0, fat.current - stamCost)
     end
@@ -856,10 +924,20 @@ local function pm_tryActiveShieldRaiseBlock(attack)
         attack.damage.fatigue = 0
     end
 
-    local fxPos = self.position + util.vector3(math.sin(yaw) * 34, math.cos(yaw) * 34, 92)
+    if not pm_shieldRaiseActive then
+        pcall(animation.cancel, self, 'shield')
+    end
+    local blockZ = (zone == 'head') and 118 or ((zone == 'legs') and 42 or 88)
+    local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 10.0), math.cos(yaw) * (shBox.plateRadius + 10.0), blockZ)
     core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = false })
-    pcall(ambient.playSound, 'Heavy Armor Hit', { volume = 0.85, pitch = 1.05 })
+    pcall(ambient.playSound, isRanged and 'Light Armor Hit' or 'Heavy Armor Hit', { volume = 0.85, pitch = isRanged and 1.25 or 1.05 })
     bw_nativeRumble(0.55, 0.65, 85)
+    bw_glancePitch = (zone == 'head') and -0.020 or -0.012
+    bw_glanceRoll = 0.018
+    if camera and camera.setExtraPitch and camera.setExtraRoll then
+        camera.setExtraPitch(bw_glancePitch)
+        camera.setExtraRoll(bw_glanceRoll)
+    end
     return true
 end
 local function onHit(attack)
@@ -896,7 +974,7 @@ local function onHit(attack)
 
     pm_applyFootworkExposure(attack)
     local zone, subZone = resolveBodyZone(attack)
-    if pm_tryActiveShieldRaiseBlock(attack) then
+    if pm_tryDirectionalShieldBlock(attack, zone) then
         return
     end
 
