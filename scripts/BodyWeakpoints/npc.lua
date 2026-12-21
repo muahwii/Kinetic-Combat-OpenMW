@@ -25,16 +25,6 @@ local function getNearestPlayer()
     return bestPlayer, bestDist
 end
 
--- NPC Aiming AI
-local TARGET_INTERVAL = 0.45
-local timer = 0
-local desiredDirection = nil
-
-local AIM_ROLL_CHEST_MAX = 55    -- 55% Chest
-local AIM_ROLL_HEAD_MAX  = 70    -- 15% Head (Chop)
-local AIM_ROLL_ARMS_MAX  = 85    -- 15% Arms (Slash)
-                                 -- 15% Legs (Thrust)
-
 -- Ranged Hitbox Thresholds (when Player shoots NPC)
 local HEAD_THRESHOLD = 0.84
 local LEGS_THRESHOLD = 0.36
@@ -71,11 +61,6 @@ local ARM_FATIGUE_BONUS = 12
 local LEGS_DMG_MULT = 1.0
 local LEGS_FATIGUE_BONUS = 15
 
-local RANGED_TYPES = {
-    [types.Weapon.TYPE.MarksmanBow] = true,
-    [types.Weapon.TYPE.MarksmanCrossbow] = true,
-    [types.Weapon.TYPE.MarksmanThrown] = true,
-}
 local function isStaffWeapon(weapon)
     if not weapon or not weapon:isValid() or not types.Weapon.objectIsInstance(weapon) then return false end
     local rec = types.Weapon.record(weapon)
