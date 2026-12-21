@@ -927,6 +927,35 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
 
     local blkSkill = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
     local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
+    local isRanged = (attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Ranged) or (attack.ammo ~= nil)
+    if not isRanged and attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
+        local wt = types.Weapon.record(attack.weapon).type
+        isRanged = (wt == types.Weapon.TYPE.MarksmanBow or wt == types.Weapon.TYPE.MarksmanCrossbow or wt == types.Weapon.TYPE.MarksmanThrown)
+    end
+
+    -- Timed Shield Parry: pressing V within 0.22s of impact inside the front shield cone deflects cleanly with 0 stamina loss + riposte
+    if pm_shieldRaiseActive and pm_shieldRaiseTimer <= 0.22 then
+        attack.successful = false
+        if attack.damage then
+            attack.damage.health = 0
+            attack.damage.fatigue = 0
+        end
+        if not isRanged then
+            attack.attacker:sendEvent('WeaponCleave_Parried', { fatigueDrain = 28 })
+        end
+        self:sendEvent('WeaponCleave_GrantRiposte', { duration = 1.6 })
+        local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 12.0), math.cos(yaw) * (shBox.plateRadius + 12.0), 96)
+        core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'clash', sparks = true, hitstop = true })
+        pcall(ambient.playSound, 'Heavy Armor Hit', { volume = 0.95, pitch = 1.28 })
+        bw_nativeRumble(0.85, 0.95, 110)
+        bw_glancePitch = -0.024
+        bw_glanceRoll = 0.022
+        if camera and camera.setExtraPitch and camera.setExtraRoll then
+            camera.setExtraPitch(bw_glancePitch)
+            camera.setExtraRoll(bw_glanceRoll)
+        end
+        return true
+    end
 
     -- Top-rim overhead skim when an enemy hits the upper rim of the shield without full overhead pitch cover
     local isTopRimSkim = false
