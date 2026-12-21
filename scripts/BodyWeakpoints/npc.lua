@@ -63,7 +63,7 @@ local function isSpearWeapon(weapon)
     return rec and rec.type == types.Weapon.TYPE.SpearTwoWide
 end
 
-local ARMOR_SLOTS = {
+local ZONE_SLOTS = {
     head  = { types.Actor.EQUIPMENT_SLOT.Helmet },
     arm   = {
         types.Actor.EQUIPMENT_SLOT.LeftPauldron,
