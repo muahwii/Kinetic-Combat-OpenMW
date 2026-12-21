@@ -769,6 +769,9 @@ local function pm_applyFootworkExposure(attack)
 end
 local pm_shieldRaiseActive = false
 local pm_shieldRaiseTimer = 0.0
+local pm_lastShieldBlockTime = -100
+local pm_lastShieldBlockAttackerId = nil
+local pm_shieldGuardBrokenUntil = 0
 local pm_visualShieldActive = false
 local pm_unarmedDummyActive = false
 local pm_wasShieldRaisePressed = false
@@ -803,7 +806,8 @@ local function pm_updateOblivionShieldRaise(dt)
     local has1HWeapon = (rightEq ~= nil and rightEq:isValid())
     local inWeapon = (types.Actor.getStance(self) == types.Actor.STANCE.Weapon)
     local isAttacking = input.isActionPressed(input.ACTION.Use)
-    local wantRaise = hasShield and has1HWeapon and inWeapon and (not isAttacking) and pm_isShieldRaisePressed()
+    local guardBroken = (core.getSimulationTime() < (pm_shieldGuardBrokenUntil or 0))
+    local wantRaise = hasShield and has1HWeapon and inWeapon and (not isAttacking) and (not guardBroken) and pm_isShieldRaisePressed()
 
     if wantRaise then
         if types.Actor.getStance(self) == types.Actor.STANCE.Nothing then
@@ -924,6 +928,37 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
         end
         if not aimedMatch then return false end
     end
+
+    local now = core.getSimulationTime()
+    if now < (pm_shieldGuardBrokenUntil or 0) then
+        return false
+    end
+    local atkId = attack.attacker.id
+    if (now - (pm_lastShieldBlockTime or -100)) <= 0.35 and pm_lastShieldBlockAttackerId ~= nil and pm_lastShieldBlockAttackerId ~= atkId then
+        -- Second attacker struck simultaneously while shield was occupied: break player guard & poise!
+        pm_shieldGuardBrokenUntil = now + 0.90
+        pm_lastShieldBlockTime = -100
+        pm_lastShieldBlockAttackerId = nil
+        pm_shieldRaiseActive = false
+        pm_shieldRaiseTimer = 0.0
+        pcall(animation.cancel, self, 'shield')
+        pcall(animation.playBlended, self, 'hit1', { loops = 0, priority = animation.PRIORITY.Hit })
+        local fat = types.Actor.stats.dynamic.fatigue(self)
+        if fat then fat.current = math.max(0, fat.current - 24) end
+        local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 10.0), math.cos(yaw) * (shBox.plateRadius + 10.0), 94)
+        core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'poise_break', sparks = true, hitstop = true })
+        pcall(ambient.playSound, 'Heavy Armor Hit', { volume = 0.95, pitch = 0.82 })
+        bw_nativeRumble(0.95, 1.0, 180)
+        bw_glancePitch = 0.032
+        bw_glanceRoll = 0.028
+        if camera and camera.setExtraPitch and camera.setExtraRoll then
+            camera.setExtraPitch(bw_glancePitch)
+            camera.setExtraRoll(bw_glanceRoll)
+        end
+        return false
+    end
+    pm_lastShieldBlockTime = now
+    pm_lastShieldBlockAttackerId = atkId
 
     local blkSkill = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
     local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
