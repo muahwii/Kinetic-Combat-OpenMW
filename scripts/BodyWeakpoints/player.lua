@@ -907,7 +907,8 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     if dist <= 0.001 then return false end
     local yaw = self.rotation:getYaw()
     local fwdDot = (dx * math.sin(yaw) + dy * math.cos(yaw)) / dist
-    local effMinDot = pm_shieldRaiseActive and 0.55 or shBox.minDot
+    local isInnerFaceClose = (dist <= (shBox.plateRadius + 24.0) and fwdDot >= 0.35)
+    local effMinDot = isInnerFaceClose and 0.35 or (pm_shieldRaiseActive and 0.55 or shBox.minDot)
     if fwdDot < effMinDot then return false end
 
     -- Strict vertical shield mesh pitch matching (even when holding V, un-aimed head/leg hits still land)
@@ -938,7 +939,7 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     end
 
     -- Outer side-rim skim when an attack clips the outer 0.08 edge of the shield plate
-    local isSideRimSkim = (fwdDot < (effMinDot + 0.08))
+    local isSideRimSkim = (not isInnerFaceClose) and (fwdDot < (effMinDot + 0.08))
 
     if isTopRimSkim or isSideRimSkim then
         local rawDmg = (attack.damage and attack.damage.health) or 10
