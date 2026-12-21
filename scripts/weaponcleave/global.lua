@@ -7,12 +7,15 @@ local dragSpellIds = {}
 local traumaSpellIds = {}
 local hitstopTimer = 0.0
 local pm_hasExternalHitstop = false
+local pm_hasImpactEffects = false
 if core.contentFiles and core.contentFiles.list then
     for _, cf in ipairs(core.contentFiles.list) do
         local low = tostring(cf):lower()
         if string.find(low, 'hitstop', 1, true) or string.find(low, 'hitreaction', 1, true) then
             pm_hasExternalHitstop = true
-            break
+        end
+        if string.find(low, 'impact effects', 1, true) then
+            pm_hasImpactEffects = true
         end
     end
 end
@@ -76,10 +79,15 @@ local function onApplyTraumaSpell(data)
     if spellId then data.target:sendEvent('PM_ReceiveTraumaSpell', { spellId = spellId, kind = data.kind }) end
 end
 
-local function spawnHitReactionSparks(pos, scale)
+local function spawnHitReactionSparks(pos, scale, fxType)
     if not pos or not world.vfx or type(world.vfx.spawn) ~= 'function' then return end
     local s = scale or 0.75
-    pcall(world.vfx.spawn, 'meshes\\e\\magic_hit_dst.nif', pos, { scale = s * 0.55 })
+    if pm_hasImpactEffects then
+        local meshPath = (fxType == 'clash') and 'meshes\\e\\impact\\parrySpark.nif' or 'meshes\\e\\impact\\metalSpark.nif'
+        pcall(world.vfx.spawn, meshPath, pos, { scale = s * 1.15 })
+    else
+        pcall(world.vfx.spawn, 'meshes\\e\\magic_hit_dst.nif', pos, { scale = s * 0.55 })
+    end
 end
 
 local function onKineticFX(data)
@@ -87,16 +95,16 @@ local function onKineticFX(data)
     local pos, fxType = data.pos, data.fxType or 'plate'
     local allowSparks, allowHitstop = (data.sparks ~= false), (data.hitstop == true)
     if fxType == 'clash' then
-        if allowSparks then spawnHitReactionSparks(pos, 1.05) end
+        if allowSparks then spawnHitReactionSparks(pos, 1.05, 'clash') end
         if core.sound and core.sound.playSound3d then
             pcall(core.sound.playSound3d, 'Item Weapon Longblade Up', pos, { volume = 1.0, pitch = 1.28 })
             pcall(core.sound.playSound3d, 'Heavy Armor Hit', pos, { volume = 0.95, pitch = 1.18 })
         end
     elseif fxType == 'shield_skim' then
-        if allowSparks then spawnHitReactionSparks(pos, 0.85) end
+        if allowSparks then spawnHitReactionSparks(pos, 0.85, 'shield_skim') end
         if core.sound and core.sound.playSound3d then pcall(core.sound.playSound3d, 'Heavy Armor Hit', pos, { volume = 0.90, pitch = 1.32 }) end
     elseif fxType == 'plate' then
-        if allowSparks then spawnHitReactionSparks(pos, 0.75) end
+        if allowSparks then spawnHitReactionSparks(pos, 0.75, 'plate') end
         if core.sound and core.sound.playSound3d then pcall(core.sound.playSound3d, 'Heavy Armor Hit', pos, { volume = 0.85, pitch = 1.05 }) end
     elseif fxType == 'handle_thud' then
         if core.sound and core.sound.playSound3d then
@@ -104,13 +112,13 @@ local function onKineticFX(data)
             pcall(core.sound.playSound3d, 'Light Armor Hit', pos, { volume = 0.85, pitch = 0.68 })
         end
     elseif fxType == 'poise_break' then
-        if allowSparks then spawnHitReactionSparks(pos, 0.95) end
+        if allowSparks then spawnHitReactionSparks(pos, 0.95, 'poise_break') end
         if core.sound and core.sound.playSound3d then
             pcall(core.sound.playSound3d, 'Heavy Armor Hit', pos, { volume = 1.0, pitch = 0.82 })
             pcall(core.sound.playSound3d, 'Hand To Hand Hit 2', pos, { volume = 0.95, pitch = 0.85 })
         end
     elseif fxType == 'spell_interrupt' then
-        if allowSparks then spawnHitReactionSparks(pos, 0.90) end
+        if allowSparks then spawnHitReactionSparks(pos, 0.90, 'spell_interrupt') end
         if core.sound and core.sound.playSound3d then
             pcall(core.sound.playSound3d, 'Spell Failure Alteration', pos, { volume = 1.0, pitch = 0.95 })
             pcall(core.sound.playSound3d, 'Hand To Hand Hit', pos, { volume = 0.90, pitch = 0.80 })

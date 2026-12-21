@@ -787,7 +787,7 @@ local function onCleaveTrigger(data)
         weapon = weapon,
         currentDamage = math.max(1, math.floor(dmg * pm_getNativeFlickMult() + 0.5)),
         decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
-        maxRange = pm_isOneHandCleaveWeapon(weapon) and PM_1H_CLEAVE_RANGE or getReach(weapon),
+        maxRange = pm_isOneHandCleaveWeapon(weapon) and getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE) or getReach(weapon),
         prevYaw = self.rotation:getYaw(),
         extraHits = 0,
         hasFirstTarget = true,
@@ -970,9 +970,15 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             if wonClash then
                 riposteExpiresAt = nowClash + 1.25
                 if getBeta('enableMomentumPoise', true) then pm_momentumStacks = math.min(4, pm_momentumStacks + 1) end
+                if genSettings:get('showMessages') ~= false then
+                    ui.showMessage('Blade Clash! Cut Through & Riposte Ready!')
+                end
                 -- Cut straight through on a won clash so sword sweeps still cleave crowds
                 activeSwing.currentDamage = (activeSwing.currentDamage or 10) * 0.68
             else
+                if genSettings:get('showMessages') ~= false then
+                    ui.showMessage('Blade Clash! Deflected!')
+                end
                 pm_stingTimer = 0.14; pm_stingDuration = 0.14; pm_stingPitch = -0.025; pm_stingRoll = 0.015
                 finishSwing()
                 return
@@ -1164,13 +1170,16 @@ local function onUpdate(dt)
     elseif wasAttackHeld and not held then
         lastChargeDuration = now - windupStart
         local isGeneratedGripRecord = weapon and weapon:isValid() and (string.find(tostring(weapon.recordId or ""), "^Generated:") ~= nil)
-        if not pm_isOneHandCleaveWeapon(weapon) and not isGeneratedGripRecord then
-            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * (pm_fatigueSprintLocked and 1.15 or 1.0)
+        if not isGeneratedGripRecord then
+            local is1H = pm_isOneHandCleaveWeapon(weapon)
+            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * (is1H and 1.35 or 1.0) * (pm_fatigueSprintLocked and 1.15 or 1.0)
             local staffChargeOk = (not isStaffWeapon(weapon)) or (lastChargeDuration >= 1.0)
             if staffChargeOk and getSetting('allowWhiffDrag', true) and (now - lastSwingStartTime) >= cooldown then
                 local charge = math.min(1.0, math.max(0.35, (now - windupStart) / (0.65 * getHeavyWeaponSwingMult(weapon))))
+                local graceDelay = is1H and 0.14 or 0.0
                 pendingRelease = {
-                    expires = now + 0.12,
+                    activateAt = now + graceDelay,
+                    expires = now + graceDelay + 0.12,
                     charge = charge,
                 }
             end
@@ -1181,7 +1190,7 @@ local function onUpdate(dt)
     if pendingRelease and not held then
         if now > pendingRelease.expires or activeSwing then
             pendingRelease = nil
-        elseif isSingleTargetDragWeapon(weapon) or (not pm_isOneHandCleaveWeapon(weapon) and not pm_isDaggerWeaponPlayer(weapon) and isTwoHandAnimPlaying()) then
+        elseif now >= (pendingRelease.activateAt or 0) and (pm_isOneHandCleaveWeapon(weapon) or isSingleTargetDragWeapon(weapon) or (not pm_isDaggerWeaponPlayer(weapon) and isTwoHandAnimPlaying())) then
             local baseDmg = getWhiffBaseDamage(weapon, pendingRelease.charge)
 
             local sincePrevEnd = now - (pm_lastSwingEndTime or -10)
@@ -1194,7 +1203,7 @@ local function onUpdate(dt)
                 weapon = weapon,
                 currentDamage = baseDmg,
                 decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
-                maxRange = pm_isOneHandCleaveWeapon(weapon) and PM_1H_CLEAVE_RANGE or getReach(weapon),
+                maxRange = pm_isOneHandCleaveWeapon(weapon) and getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE) or getReach(weapon),
                 prevYaw = self.rotation:getYaw(),
                 extraHits = 0,
                 hasFirstTarget = false,
