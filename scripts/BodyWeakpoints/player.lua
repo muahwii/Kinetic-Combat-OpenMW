@@ -877,7 +877,8 @@ local function pm_updateOblivionShieldRaise(dt)
         pm_tryShieldBash()
         isAttacking = false
     end
-    local wantRaise = hasShield and has1HWeapon and inWeapon and (not isAttacking) and (not guardBroken) and (not raiseOnCooldown) and pm_isShieldRaisePressed()
+    local isMounted = (I and (I.DevilishHorseRiding ~= nil or I.DevilishGuarRiding ~= nil) and types.Actor.isOnGround and (types.Actor.isOnGround(self) == false) and math.abs((self.controls and self.controls.movement) or 0) > 0.1)
+    local wantRaise = hasShield and has1HWeapon and inWeapon and (not isAttacking) and (not guardBroken) and (not raiseOnCooldown) and (not isMounted) and pm_isShieldRaisePressed()
 
     if wantRaise then
         if types.Actor.getStance(self) == types.Actor.STANCE.Nothing then

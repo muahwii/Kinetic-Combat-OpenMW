@@ -62,7 +62,8 @@ local function pm_sendKineticFX(pos, fxType, hitstop)
 end
 
 local function pm_isProtectedAllyInCombat(target)
-    if not getBeta('enableAllySafeCleave', true) then return false end
+    local hasFriendlyMod = interfaces and (interfaces.FriendlierFire ~= nil or interfaces.BestFriendsForever ~= nil)
+    if not getBeta('enableAllySafeCleave', true) and not hasFriendlyMod then return false end
     if not target or not target:isValid() or target.id == self.id then return false end
     if not types.NPC.objectIsInstance(target) and not types.Creature.objectIsInstance(target) then return false end
 
