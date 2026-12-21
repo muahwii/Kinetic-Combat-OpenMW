@@ -822,7 +822,7 @@ local function pm_updateOblivionShieldRaise(dt)
             })
         else
             pm_shieldRaiseTimer = pm_shieldRaiseTimer + math.max(0, dt or 0)
-            if pm_shieldRaiseTimer >= 0.12 then
+            if pm_shieldRaiseTimer >= 0.075 then
                 pcall(animation.setSpeed, self, 'shield', 0.0)
             end
             local rightEq = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
