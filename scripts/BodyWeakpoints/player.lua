@@ -836,6 +836,12 @@ local function pm_updateOblivionShieldRaise(dt)
         end
         if pm_unarmedDummyActive then
             pm_unarmedDummyActive = false
+            local eq = types.Actor.getEquipment(self)
+            local curR = eq[types.Actor.EQUIPMENT_SLOT.CarriedRight]
+            if curR and curR:isValid() and types.Weapon.objectIsInstance(curR) and (types.Weapon.record(curR).name == 'Shield Brace') then
+                eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] = nil
+                pcall(types.Actor.setEquipment, self, eq)
+            end
             core.sendGlobalEvent('PM_SetUnarmedShieldDummy', { target = self.object, enable = false })
         end
     end
