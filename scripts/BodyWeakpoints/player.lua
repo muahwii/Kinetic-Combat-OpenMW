@@ -986,7 +986,7 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
             attack.attacker:sendEvent('WeaponCleave_Parried', { fatigueDrain = 28 })
         end
         self:sendEvent('WeaponCleave_GrantRiposte', { duration = 1.6 })
-        pm_awardShieldBlockXP(1.0)
+        pm_awardShieldBlockXP(1.59)
         local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 12.0), math.cos(yaw) * (shBox.plateRadius + 12.0), 96)
         core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'clash', sparks = true, hitstop = true })
         pcall(ambient.playSound, 'Heavy Armor Hit', { volume = 0.95, pitch = 1.28 })
@@ -1081,8 +1081,8 @@ end
 pm_awardShieldBlockXP = function(mult)
     if I and I.SkillProgression and I.SkillProgression.skillUsed then
         local useType = (I.SkillProgression.SKILL_USE_TYPES and I.SkillProgression.SKILL_USE_TYPES.Block_Success) or 0
-        -- Vanilla Morrowind Block_Success skillGain is 2.5; 0.95 scale = 2.375 (5% slower than vanilla)
-        local gain = 2.375 * (mult or 1.0)
+        -- Tuned Block progression: 0.85 XP per active V guard block, 1.35 XP per timed parry (~55-65% slower than vanilla 2.5)
+        local gain = 0.85 * (mult or 1.0)
         pcall(I.SkillProgression.skillUsed, 'block', { skillGain = gain, useType = useType })
     end
 end
