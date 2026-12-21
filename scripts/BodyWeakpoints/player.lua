@@ -767,6 +767,54 @@ local function pm_applyFootworkExposure(attack)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
     end
 end
+local pm_shieldRaiseActive = false
+local pm_shieldRaiseTimer = 0.0
+local pm_wasShieldRaisePressed = false
+
+local function pm_isShieldRaisePressed()
+    local bind = getOpt(secGeneral, 'shieldRaiseKey', 'V')
+    if type(bind) == 'string' and bind ~= '' then
+        local code = input.KEY[bind] or input.KEY[string.upper(bind)]
+        if code and input.isKeyPressed(code) then return true end
+    elseif type(bind) == 'number' and input.isKeyPressed(bind) then
+        return true
+    end
+    return false
+end
+
+local function pm_updateOblivionShieldRaise(dt)
+    local hasShield = pm_playerHasShield()
+    local inWeapon = (types.Actor.getStance(self) == types.Actor.STANCE.Weapon)
+    local isAttacking = input.isActionPressed(input.ACTION.Use)
+    local wantRaise = hasShield and inWeapon and (not isAttacking) and pm_isShieldRaisePressed()
+
+    if wantRaise then
+        if not pm_wasShieldRaisePressed then
+            pm_lastParryTrigger = core.getSimulationTime()
+        end
+        if not pm_shieldRaiseActive then
+            pm_shieldRaiseActive = true
+            pm_shieldRaiseTimer = 0.0
+            pcall(animation.playBlended, self, 'shield', {
+                priority = animation.PRIORITY.Weapon,
+                speed = 1.75,
+                autoDisable = false,
+            })
+        else
+            pm_shieldRaiseTimer = pm_shieldRaiseTimer + math.max(0, dt or 0)
+            if pm_shieldRaiseTimer >= 0.14 then
+                pcall(animation.setSpeed, self, 'shield', 0.0)
+            end
+        end
+    else
+        if pm_shieldRaiseActive or hasShield then
+            pm_shieldRaiseActive = false
+            pm_shieldRaiseTimer = 0.0
+            pcall(animation.cancel, self, 'shield')
+        end
+    end
+    pm_wasShieldRaisePressed = wantRaise
+end
 local pm_shieldMeshBoxCache = {}
 local function pm_getShieldMeshHitbox(pShield, shRec)
     local recId = string.lower(tostring(pShield.recordId or ''))
@@ -815,17 +863,20 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     if dist <= 0.001 then return false end
     local yaw = self.rotation:getYaw()
     local fwdDot = (dx * math.sin(yaw) + dy * math.cos(yaw)) / dist
-    if fwdDot < shBox.minDot then return false end
+    local effMinDot = pm_shieldRaiseActive and math.max(0.15, shBox.minDot - 0.12) or shBox.minDot
+    if fwdDot < effMinDot then return false end
 
     -- Vertical pitch matching: look up (pitch <= -0.15) for headshots, look down (pitch >= 0.15) for legs
     local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
     local aimedMatch = false
+    local edgeThresh = pm_shieldRaiseActive and math.max(0.05, shBox.edgePitchThresh - 0.06) or shBox.edgePitchThresh
+    local lvlMax = pm_shieldRaiseActive and (shBox.levelPitchMax + 0.08) or shBox.levelPitchMax
     if zone == 'head' then
-        aimedMatch = (pitch <= -shBox.edgePitchThresh)
+        aimedMatch = (pitch <= -edgeThresh)
     elseif zone == 'legs' then
-        aimedMatch = (pitch >= shBox.edgePitchThresh)
+        aimedMatch = (pitch >= edgeThresh)
     else
-        aimedMatch = (pitch >= -shBox.levelPitchMax and pitch <= shBox.levelPitchMax)
+        aimedMatch = (pitch >= -lvlMax and pitch <= lvlMax)
     end
     if not aimedMatch then return false end
 
@@ -841,14 +892,15 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     local fatRatio = (fat and fat.base and fat.base > 0) and math.max(0.25, math.min(1.0, fat.current / fat.base)) or 1.0
     local shAR = shRec.baseArmor or 15
     local rawChance = (blkSkill >= 70) and 90.0 or math.min(90.0, (30.0 + (blkSkill * 0.85) + (shAR * 0.10)) * (0.70 + 0.30 * fatRatio))
-    local blockChance = math.max(25.0, math.min(90.0, rawChance))
+    local blockChance = pm_shieldRaiseActive and 100.0 or math.max(25.0, math.min(90.0, rawChance))
     if (math.random() * 100.0) > blockChance then
         return false
     end
 
     -- Absorb hit onto shield (drain fatigue instead of health, zero vanilla block animation lock)
     local rawDmg = (attack.damage and attack.damage.health) or 10
-    local stamCost = math.max(2, math.floor(rawDmg * math.max(0.25, 0.85 - (blkSkill * 0.005)) * shBox.stamMult + 0.5))
+    local activeStamMult = pm_shieldRaiseActive and 0.70 or 1.0
+    local stamCost = math.max(2, math.floor(rawDmg * math.max(0.25, 0.85 - (blkSkill * 0.005)) * shBox.stamMult * activeStamMult + 0.5))
     if fat then
         fat.current = math.max(0, fat.current - stamCost)
     end
@@ -1096,7 +1148,7 @@ return {
                 camera.setExtraRoll(bw_glanceRoll)
             end
             onParryFrameUpdate()
-            if pm_playerHasShield() then pcall(animation.cancel, self, 'shield') end
+            pm_updateOblivionShieldRaise(dt)
             pm_arrowDeflect.update(dt)
             if legRootTimer > 0 then
                 legRootTimer = legRootTimer - math.max(0, dt or 0)
