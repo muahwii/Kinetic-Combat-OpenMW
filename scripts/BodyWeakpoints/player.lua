@@ -841,7 +841,7 @@ local function onHit(attack)
     if attack and attack.successful and ((attack.damage and attack.damage.health) or 0) <= 0 then
         local pShield = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
         if pShield and pShield:isValid() and types.Armor.objectIsInstance(pShield) and types.Armor.record(pShield).type == types.Armor.TYPE.Shield then
-            local isHighOverhead = (attack.type == I.Combat.ATTACK_TYPE.Chop) or (hitOffset and hitOffset.z and (hitOffset.z >= 92 or hitOffset.z <= 42))
+            local isHighOverhead = (zone == 'head' or zone == 'legs')
             if isHighOverhead and attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
                 local wR = types.Weapon.record(attack.weapon)
                 local rawTop = (wR and (wR.chopMaxDamage or wR.slashMaxDamage or 12)) or 12
