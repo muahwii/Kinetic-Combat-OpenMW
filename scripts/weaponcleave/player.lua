@@ -1039,7 +1039,8 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
 
         local grazeMult = 1.0
         if not isHandleHit and activeSwing.startTime and activeSwing.endTime and activeSwing.endTime > activeSwing.startTime then
-            local swingProgress = (now - activeSwing.startTime) / (activeSwing.endTime - activeSwing.startTime)
+            local curNow = core.getSimulationTime()
+            local swingProgress = (curNow - activeSwing.startTime) / (activeSwing.endTime - activeSwing.startTime)
             if swingProgress >= 0.75 then
                 grazeMult = 0.75
                 fatigueBonus = math.floor(fatigueBonus * 0.75)
