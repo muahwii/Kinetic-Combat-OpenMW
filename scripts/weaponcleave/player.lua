@@ -519,8 +519,7 @@ local function getSweetSpotProfile(weapon, dist, maxRange, isFirstTarget)
     local rec = Weapon.record(weapon)
     if not rec then return 1.0, 0, 0.0, 'mid', nil end
 
-    local recKey = string.lower(tostring(weapon.recordId or ''))
-    local prof = PM_GENERATED_HITBOXES[recKey] or WEAPON_SEGMENT_PROFILES[rec.type]
+    local prof = pm_getCustomHitbox(weapon) or WEAPON_SEGMENT_PROFILES[rec.type]
     if not prof then
         return 1.0, 0, 0.0, 'mid', nil
     end
@@ -529,9 +528,11 @@ local function getSweetSpotProfile(weapon, dist, maxRange, isFirstTarget)
     local scale = math.max(0.0, getSetting('sweetSpotScale', 1.0))
     local penMult = getArmorPenPowerMult(rec.type)
 
-    if ratio <= prof.hiltMax then
+    local effHiltMax = math.min(prof.hiltMax or 0.30, 0.28)
+    local effTipMin = math.min(prof.tipMin or 0.65, 0.58)
+    if ratio <= effHiltMax then
         return prof.hiltDmg, math.floor(prof.hiltFatigue * scale + 0.5), 0.0, 'hilt', prof
-    elseif ratio >= prof.tipMin then
+    elseif ratio >= effTipMin then
         local bonus = (prof.tipDmg - 1.0) * (isFirstTarget and 1.0 or 0.55)
         local pen = math.min(0.85, prof.tipPen * scale * penMult)
         return 1.0 + (bonus * scale), math.floor(prof.tipFatigue * scale + 0.5), pen, 'tip', prof
@@ -1139,7 +1140,7 @@ local function pm_reportDevHit(kind, targetActor, hitPos, segName, distVal, dmgV
         local fullH = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and (bbox.halfSize.z * 2.0) or (124.0 * math.max(0.1, targetActor.scale or 1.0))
         local zRatio = math.max(0.0, math.min(1.0, (hitPos.z - ap.z) / math.max(1.0, fullH)))
         zPctStr = string.format(" Z%%=%d%%", math.floor(zRatio * 100 + 0.5))
-        zoneGuess = (zRatio >= 0.78) and "HEAD" or ((zRatio <= 0.36) and "LEGS" or "TORSO/ARM")
+        zoneGuess = (zRatio >= 0.74) and "HEAD" or ((zRatio <= 0.36) and "LEGS" or "TORSO/ARM")
     end
     local msg = string.format("[DEV %s] XYZ=(%s, %s, %s)%s%s | Seg=%s | Dist=%.0f | Dmg=%d%s",
         kind, hx, hy, hz, zPctStr, (zoneGuess ~= "" and (" [" .. zoneGuess .. "]") or ""),

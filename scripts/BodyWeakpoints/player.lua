@@ -979,6 +979,7 @@ local function bw_reportDevIncoming(label, zone, fwdDot, pitch, pos)
 end
 
 local function pm_tryDirectionalShieldBlock(attack, zone)
+    if not pm_shieldRaiseActive then return false end
     if not attack or not attack.attacker or not attack.attacker:isValid() then return false end
     if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic then return false end
     if types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then return false end
