@@ -1,7 +1,6 @@
 local pm_npcBetaFlags = { masterModEnabled = true, enableLimbTrauma = true }
 local pm_traumaTimers = { weapon_arm = 0, shield_arm = 0, leg = 0, head = 0 }
 local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
-local pm_prevHpTrack = nil
 local pm_hesitateTimer = 0
 local pm_playerCameraPitch = nil
 local self = require('openmw.self')
@@ -11,27 +10,6 @@ local core = require('openmw.core')
 local nearby = require('openmw.nearby')
 local I = require('openmw.interfaces')
 
-local function getNearestPlayer()
-    local bestPlayer, bestDist = nil, math.huge
-    if not nearby or not nearby.players then return nil, bestDist end
-    for _, p in ipairs(nearby.players) do
-        if p and p:isValid() then
-            local d = (p.position - self.position):length()
-            if d < bestDist then
-                bestDist = d
-                bestPlayer = p
-            end
-        end
-    end
-    return bestPlayer, bestDist
-end
-
--- Ranged Hitbox Thresholds (when Player shoots NPC)
-local HEAD_THRESHOLD = 0.84
-local LEGS_THRESHOLD = 0.36
-local ARM_MIN_RATIO = 0.38
-local ARM_MAX_RATIO = 0.80
-local ARM_LATERAL_MIN = 13.0
 
 -- Rate Limiting per NPC
 local MAX_WEAKPOINTS_PER_MIN = 4
@@ -120,8 +98,6 @@ local function notifyPlayer(attack, msg)
         attack.attacker:sendEvent('BodyWeakpoints_Notify', { msg = msg })
     end
 end
-
-local pm_cachedActorHeight = nil
 
 local function getSkillValue(stat)
     if not stat then return 30 end

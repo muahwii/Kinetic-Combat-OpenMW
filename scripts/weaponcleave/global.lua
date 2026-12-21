@@ -1,7 +1,6 @@
 local types = require('openmw.types')
 local world = require('openmw.world')
 local core = require('openmw.core')
-local util = require('openmw.util')
 
 local dragSpellIds = {}
 local traumaSpellIds = {}

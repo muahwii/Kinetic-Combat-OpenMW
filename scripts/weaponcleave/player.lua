@@ -49,7 +49,6 @@ local pm_stingDuration = 0.16
 local pm_lastClashTime = -10
 local pm_lastSwingEndTime = -10
 local pm_rayIgnoreList = nil
-local pm_rayOpts = nil
 local pm_fatigueSprintLocked = false
 
 local function pm_sendKineticFX(pos, fxType, hitstop)
@@ -92,15 +91,6 @@ local function pm_isProtectedAllyInCombat(target)
         return true
     end
     return false
-end
-local function pm_isLongTwoHander(weapon)
-    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return false end
-    local wt = Weapon.record(weapon).type
-    return wt == Weapon.TYPE.LongBladeTwoHand
-        or wt == Weapon.TYPE.AxeTwoHand
-        or wt == Weapon.TYPE.BluntTwoWide
-        or wt == Weapon.TYPE.BluntTwoClose
-        or wt == Weapon.TYPE.SpearTwoWide
 end
 
 local pm_lastBetaSync = 0

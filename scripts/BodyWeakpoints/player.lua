@@ -47,12 +47,6 @@ local function bw_showMessage(msg)
     end
 end
 
--- Ranged Hitbox Thresholds (3D hitPos)
-local HEAD_THRESHOLD = 0.84
-local LEGS_THRESHOLD = 0.36
-local ARM_MIN_RATIO = 0.38
-local ARM_MAX_RATIO = 0.80
-local ARM_LATERAL_MIN = 13.0
 
 -- Fixed Secondary Constants
 local SLOT_AR_BLOCK_MULT = 0.65
@@ -180,8 +174,6 @@ local function setBlindOverlay(active, forceHide)
         end)
     end
 end
-
-local pm_cachedPlayerHeight = nil
 
 local function getSkillValue(stat)
     if not stat then return 30 end
