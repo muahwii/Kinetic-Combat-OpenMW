@@ -154,7 +154,7 @@ local function setBlindOverlay(active, forceHide)
                 blindTex = ui.texture({ path = 'white' })
             end
             if not blindOverlay then
-                local blindLayer = (ui.layers and ui.layers.indexOf and ui.layers.indexOf('Scene')) and 'Scene' or 'HUD'
+                local blindLayer = (ui.layers and ui.layers.indexOf and ui.layers.indexOf('FadeToBlack')) and 'FadeToBlack' or ((ui.layers and ui.layers.indexOf and ui.layers.indexOf('Windows')) and 'Windows' or 'HUD')
                 blindOverlay = ui.create({
                     layer = blindLayer,
                     type = ui.TYPE.Image,
