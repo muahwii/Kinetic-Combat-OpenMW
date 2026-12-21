@@ -833,8 +833,8 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
 
     local sweepAxis = (right3D * math.cos(tiltAngle) + up3D * math.sin(tiltAngle)):normalize()
     local fanAngles = (atkType == 'thrust') and { 0.0 }
-        or ((atkType == 'chop') and { -0.16, 0.0, 0.16 }
-        or { -0.26, 0.0, 0.26 })
+        or ((atkType == 'chop') and { -0.18, -0.09, 0.0, 0.09, 0.18 }
+        or { -0.28, -0.14, 0.0, 0.14, 0.28 })
 
     local toActorX = actPos.x - eyeOrigin.x
     local toActorY = actPos.y - eyeOrigin.y
@@ -1165,14 +1165,40 @@ local function pm_updateDrawnWeaponSpeed(now)
     end
 end
 
-local pm_devModeSessionOverride = nil
+local pm_devModeState = 0 -- 0=OFF, 1=Coords+3D Fan, 2=Live 3D Box+Weakpoint Rings, 3=Combat Reset
 local pm_wasF8Pressed = false
-local pm_wasF9Pressed = false
-local pm_wasF10Pressed = false
-local pm_devStats = { swings = 0, hits = 0, heads = 0, tips = 0, sumDist = 0, maxDmg = 0 }
+local pm_devStats = { hits = 0, heads = 0, tips = 0, sumDist = 0, maxDmg = 0 }
+
 local function pm_isDevHitCoordsEnabled()
-    if pm_devModeSessionOverride ~= nil then return pm_devModeSessionOverride end
+    if pm_devModeState > 0 then return true end
     return getBeta('enableDevHitCoords', false)
+end
+
+local function pm_drawTarget3DBoxAndZones(targetAct, bHx, bHy, bHz, announce)
+    if not targetAct or not targetAct:isValid() then return end
+    local ap = targetAct.position
+    local fullH = bHz * 2.0
+    for _, sx in ipairs({ -bHx, bHx }) do
+        for _, sy in ipairs({ -bHy, bHy }) do
+            for _, sz in ipairs({ 0.0, fullH }) do
+                pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, ap.z + sz), 'shield_skim', false)
+            end
+        end
+    end
+    local headZ = ap.z + (fullH * 0.74)
+    local legsZ = ap.z + (fullH * 0.36)
+    for _, sx in ipairs({ -bHx, bHx }) do
+        for _, sy in ipairs({ -bHy, bHy }) do
+            pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, headZ), 'shield_skim', false)
+            pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, legsZ), 'shield_skim', false)
+        end
+    end
+    if announce then
+        local boxMsg = string.format("[DEV 3D BOX] %s | Half=(%.1f,%.1f,%.1f) | FullH=%.0f | HeadZ=%.0f | LegsZ=%.0f",
+            tostring(targetAct.recordId or "actor"), bHx, bHy, bHz, fullH, headZ, legsZ)
+        ui.showMessage(boxMsg)
+        print(boxMsg)
+    end
 end
 
 local pm_lastDevReticleScan = 0
@@ -1181,13 +1207,13 @@ local function pm_updateDevReticleScanner(now)
     if (now - pm_lastDevReticleScan) < 0.45 then return end
     pm_lastDevReticleScan = now
     local eyeOrigin, aimDir3D = pm_getCrosshairRay3D()
-    local bestAct, bestD, bestZPct, bestZone, bestBoxStr = nil, 9999, 0, "?", ""
+    local bestAct, bestD, bestZPct, bestZone, bHx, bHy, bHz = nil, 9999, 0, "?", 18, 18, 62
     for _, act in ipairs(nearby.actors) do
         if act.id ~= self.id and act:isValid() and not Actor.isDead(act) then
             local ap = act.position
             local tx, ty = ap.x - eyeOrigin.x, ap.y - eyeOrigin.y
             local horizD = math.sqrt(tx * tx + ty * ty)
-            if horizD > 1.0 and horizD <= 320.0 then
+            if horizD > 1.0 and horizD <= 340.0 then
                 local s = math.max(0.1, act.scale or 1.0)
                 local okB, bbox = pcall(function() return act:getBoundingBox() end)
                 local hx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
@@ -1197,24 +1223,25 @@ local function pm_updateDevReticleScanner(now)
                 local fullH = hz * 2.0
                 local proj = math.max(0.0, tx * aimDir3D.x + ty * aimDir3D.y + ((ap.z + hz) - eyeOrigin.z) * aimDir3D.z)
                 local pt = eyeOrigin + (aimDir3D * proj)
-                local rad = math.max(hx, hy) + 10.0
+                local rad = math.max(hx, hy) + 12.0
                 if ((pt.x - ap.x)^2 + (pt.y - ap.y)^2) <= (rad * rad) and pt.z >= (ap.z - 12.0) and pt.z <= (ap.z + fullH + 12.0) then
                     if proj < bestD then
-                        bestD = proj
-                        bestAct = act
+                        bestD, bestAct, bHx, bHy, bHz = proj, act, hx, hy, hz
                         local zR = math.max(0.0, math.min(1.0, (pt.z - ap.z) / math.max(1.0, fullH)))
                         bestZPct = math.floor(zR * 100 + 0.5)
                         bestZone = (zR >= 0.74) and "HEAD" or ((zR <= 0.36) and "LEGS" or "TORSO/ARM")
-                        bestBoxStr = string.format("Box(%.0f,%.0f)", math.max(hx, hy), hz)
                     end
                 end
             end
         end
     end
     if bestAct then
+        if pm_devModeState == 2 then
+            pm_drawTarget3DBoxAndZones(bestAct, bHx, bHy, bHz, false)
+        end
         local pitchDeg = math.floor(math.deg((camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0) + 0.5)
-        ui.showMessage(string.format("[DEV AIM] %s | Dist=%.0f | Pitch=%d deg | Z%%=%d%% [%s] | %s",
-            tostring(bestAct.recordId or "actor"), bestD, pitchDeg, bestZPct, bestZone, bestBoxStr))
+        ui.showMessage(string.format("[DEV AIM] %s | Dist=%.0f | Pitch=%d deg | Z%%=%d%% [%s] | Box(%.0f,%.0f)",
+            tostring(bestAct.recordId or "actor"), bestD, pitchDeg, bestZPct, bestZone, math.max(bHx, bHy), bHz))
     end
 end
 
@@ -1272,92 +1299,38 @@ end
 local function pm_checkPresetsAndMaintenance(now)
     local f8Down = (input and input.isKeyPressed and input.KEY and input.KEY.F8 and input.isKeyPressed(input.KEY.F8)) or false
     if f8Down and not pm_wasF8Pressed then
-        local nextState = not pm_isDevHitCoordsEnabled()
-        pm_devModeSessionOverride = nextState
-        pcall(function() betaSettings:set('enableDevHitCoords', nextState) end)
-        if nextState then
-            pm_devStats = { swings = 0, hits = 0, heads = 0, tips = 0, sumDist = 0, maxDmg = 0 }
-            ui.showMessage('Dev Mode ON (F8=Toggle | F9=3D Box+Zones | F10=Full Reset)')
-        else
-            local avgD = (pm_devStats.hits > 0) and math.floor(pm_devStats.sumDist / pm_devStats.hits + 0.5) or 0
-            local hsPct = (pm_devStats.hits > 0) and math.floor((pm_devStats.heads / pm_devStats.hits) * 100 + 0.5) or 0
-            local tipPct = (pm_devStats.hits > 0) and math.floor((pm_devStats.tips / pm_devStats.hits) * 100 + 0.5) or 0
-            local sumMsg = string.format("[DEV SUMMARY] Hits=%d | Head=%d%% | Tip=%d%% | AvgDist=%d | MaxDmg=%d",
-                pm_devStats.hits, hsPct, tipPct, avgD, pm_devStats.maxDmg)
-            ui.showMessage(sumMsg)
-            print(sumMsg)
-        end
-        print('[PM-DEV] Dev Hit Coordinates Mode: ' .. tostring(nextState))
-    end
-    pm_wasF8Pressed = f8Down
-
-    local f9Down = (input and input.isKeyPressed and input.KEY and input.KEY.F9 and input.isKeyPressed(input.KEY.F9)) or false
-    if f9Down and not pm_wasF9Pressed and pm_isDevHitCoordsEnabled() then
-        local eyeOrigin, aimDir3D = pm_getCrosshairRay3D()
-        local bestAct, bestD, bHx, bHy, bHz = nil, 9999, 18, 18, 62
-        for _, act in ipairs(nearby.actors) do
-            if act.id ~= self.id and act:isValid() and not Actor.isDead(act) then
-                local ap = act.position
-                local tx, ty = ap.x - eyeOrigin.x, ap.y - eyeOrigin.y
-                local horizD = math.sqrt(tx * tx + ty * ty)
-                if horizD > 1.0 and horizD <= 360.0 then
-                    local s = math.max(0.1, act.scale or 1.0)
-                    local okB, bbox = pcall(function() return act:getBoundingBox() end)
-                    local hx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
-                    local hy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
-                    local hz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
-                    hx, hy, hz = pm_getEquipmentHitboxExpansion(act, hx, hy, hz)
-                    local proj = math.max(0.0, tx * aimDir3D.x + ty * aimDir3D.y + ((ap.z + hz) - eyeOrigin.z) * aimDir3D.z)
-                    local pt = eyeOrigin + (aimDir3D * proj)
-                    local rad = math.max(hx, hy) + 14.0
-                    if ((pt.x - ap.x)^2 + (pt.y - ap.y)^2) <= (rad * rad) and proj < bestD then
-                        bestD, bestAct, bHx, bHy, bHz = proj, act, hx, hy, hz
-                    end
-                end
-            end
-        end
-        if bestAct then
-            local ap = bestAct.position
-            local fullH = bHz * 2.0
-            for _, sx in ipairs({ -bHx, bHx }) do
-                for _, sy in ipairs({ -bHy, bHy }) do
-                    for _, sz in ipairs({ 0.0, fullH }) do
-                        pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, ap.z + sz), 'shield_skim', false)
-                    end
-                end
-            end
-            local headZ = ap.z + (fullH * 0.74)
-            local legsZ = ap.z + (fullH * 0.36)
-            for _, sx in ipairs({ -bHx, bHx }) do
-                for _, sy in ipairs({ -bHy, bHy }) do
-                    pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, headZ), 'shield_skim', false)
-                    pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, legsZ), 'shield_skim', false)
-                end
-            end
-            local boxMsg = string.format("[DEV 3D BOX] %s | HalfSize=(%.1f, %.1f, %.1f) | FullH=%.1f | HeadZ=%.0f | LegsZ=%.0f",
-                tostring(bestAct.recordId or "actor"), bHx, bHy, bHz, fullH, headZ, legsZ)
-            ui.showMessage(boxMsg)
-            print(boxMsg)
-        end
-    end
-    pm_wasF9Pressed = f9Down
-
-    local f10Down = (input and input.isKeyPressed and input.KEY and input.KEY.F10 and input.isKeyPressed(input.KEY.F10)) or false
-    if f10Down and not pm_wasF10Pressed and pm_isDevHitCoordsEnabled() then
-        local hpS = Actor.stats.dynamic.health(self)
-        local mgS = Actor.stats.dynamic.magicka(self)
-        local ftS = Actor.stats.dynamic.fatigue(self)
-        if hpS then hpS.current = hpS.base end
-        if mgS then mgS.current = mgS.base end
-        if ftS then ftS.current = ftS.base end
-        pm_momentumStacks = 0
-        self:sendEvent('PM_ClearPlayerDents', {})
-        self:sendEvent('PM_CureConcussion', {})
-        ui.showMessage('[DEV RESET] Full HP/Magicka/Fatigue + Cleared Dents, Trauma & Momentum')
-        print('[PM-DEV] Full combat state reset via F10')
-    end
-    pm_wasF10Pressed = f10Down
-    pm_updateDevReticleScanner(now)
+        pm_devModeState = (pm_devModeState + 1) % 4
+        local isOn = (pm_devModeState > 0)
+        pcall(function() betaSettings:set('enableDevHitCoords', isOn) end)
+        if pm_devModeState == 1 then
+            pm_devStats = { hits = 0, heads = 0, tips = 0, sumDist = 0, maxDmg = 0 }
+            ui.showMessage('[DEV 1/3] Hit Coords + 5-Point 3D Blade Fan (F8 to cycle)')
+        elseif pm_devModeState == 2 then
+            ui.showMessage('[DEV 2/3] Live 3D Hitbox Co
+ers & Weakpoint Rings (F8 to cycle)')
+        elseif pm_devModeState == 3 then
+            local hpS = Actor.stats.dynamic.health(self)
+            local mgS = Actor.stats.dynamic.magicka(self)
+            local ftS = Actor.stats.dynamic.fatigue(self)
+            if hpS then hpS.current = hpS.base end
+            if mgS then mgS.current = mgS.base end
+            if ftS then ftS.current = ftS.base end
+            pm_momentumStacks = 0
+            self:sendEvent('PM_ClearPlayerDents', {})
+            self:sendEvent('PM_CureConcussion', {})
+ui.showMessage('[DEV 3/3] Combat State Reset: Full HP/MP/Fatigue + Cleared Dents/Trauma (F8=OFF)')
+else
+local avgD = (pm_devStats.hits > 0) and math.floor(pm_devStats.sumDist / pm_devStats.hits + 0.5) or 0
+local hsPct = (pm_devStats.hits > 0) and math.floor((pm_devStats.heads / pm_devStats.hits) * 100 + 0.5) or 0
+local tipPct = (pm_devStats.hits > 0) and math.floor((pm_devStats.tips / pm_devStats.hits) * 100 + 0.5) or 0
+local sumMsg = string.format("[DEV OFF] Summary: Hits=%d | Head=%d%% | Tip=%d%% | AvgDist=%d | MaxDmg=%d",
+pm_devStats.hits, hsPct, tipPct, avgD, pm_devStats.maxDmg)
+ui.showMessage(sumMsg)
+print(sumMsg)
+end
+print('[PM-DEV] Dev Mode State: ' .. tostring(pm_devModeState))
+end
+pm_wasF8Pressed = f8Down    pm_updateDevReticleScanner(now)
     pm_updateDrawnWeaponSpeed(now)
     pm_syncBetaFlagsToActors(now)
     pm_updateSlipAndEnemySwings(now)
