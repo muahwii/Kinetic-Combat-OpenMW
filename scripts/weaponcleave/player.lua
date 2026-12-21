@@ -236,6 +236,8 @@ local function getReach(weapon)
     if gen and gen.reachUnits then
         return (gen.reachUnits - 28.0) + buffer
     end
+    local gen = pm_getCustomHitbox(weapon)
+    if gen and gen.reachUnits then return (gen.reachUnits - 28.0) + buffer end
     local rec = Weapon.record(weapon)
     return (BASE_REACH * ((rec and rec.reach) or 1.0)) + buffer
 end
@@ -384,6 +386,65 @@ end
 local okGenHb, PM_GENERATED_HITBOXES = pcall(require, 'scripts.weaponcleave.weapon_hitboxes_generated')
 if not okGenHb or type(PM_GENERATED_HITBOXES) ~= 'table' then
     PM_GENERATED_HITBOXES = {}
+end
+local pm_dynamicHitboxCache = {}
+local function pm_getCustomHitbox(weapon)
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return nil end
+    local recId = string.lower(tostring(weapon.recordId or ''))
+    if recId ~= '' and pm_dynamicHitboxCache[recId] then
+        return pm_dynamicHitboxCache[recId]
+    end
+    local rec = Weapon.record(weapon)
+    if not rec then return nil end
+
+    local wt = rec.type
+    local reach = (rec.reach and rec.reach > 0.1) and rec.reach or 1.0
+    local weight = rec.weight or 5.0
+    local reachUnits = (BASE_REACH * reach) + 28.0
+    local hasStar = string.find(recId, 'star', 1, true) ~= nil
+    local hasDart = string.find(recId, 'dart', 1, true) ~= nil
+    local hasRapier = (string.find(recId, 'rapier', 1, true) ~= nil) or (string.find(recId, 'estoc', 1, true) ~= nil) or (string.find(recId, 'foil', 1, true) ~= nil)
+    local hasKatana = (string.find(recId, 'katana', 1, true) ~= nil) or (string.find(recId, 'wakizashi', 1, true) ~= nil)
+
+    if wt == Weapon.TYPE.MarksmanBow or wt == Weapon.TYPE.MarksmanCrossbow or wt == Weapon.TYPE.MarksmanThrown then
+        local r = (wt == Weapon.TYPE.MarksmanBow) and 10.0 or ((wt == Weapon.TYPE.MarksmanCrossbow) and 9.0 or (hasStar and 15.0 or (hasDart and 8.5 or 11.5)))
+        local out = { isRanged = true, projRadius = r }
+        if recId ~= '' then pm_dynamicHitboxCache[recId] = out end
+        return out
+    end
+
+    local base = WEAPON_SEGMENT_PROFILES[wt]
+    if not base then return nil end
+
+    local cMax = math.max(rec.chopMaxDamage or 0, rec.slashMaxDamage or 0)
+    local isThrustDom = ((rec.thrustMaxDamage or 0) > cMax + 3)
+    local coneCos = 0.88
+    if wt == Weapon.TYPE.SpearTwoWide or hasRapier or isThrustDom then coneCos = 0.94
+    elseif wt == Weapon.TYPE.ShortBladeOneHand then coneCos = 0.92
+    elseif wt == Weapon.TYPE.LongBladeTwoHand or wt == Weapon.TYPE.AxeTwoHand then coneCos = 0.84
+    elseif wt == Weapon.TYPE.BluntTwoClose then coneCos = 0.85
+    elseif wt == Weapon.TYPE.BluntTwoWide then coneCos = 0.86 end
+
+    local hiltMax = hasRapier and 0.20 or base.hiltMax
+    local tipMin = hasRapier and 0.72 or (hasKatana and math.max(0.64, base.tipMin - 0.06) or base.tipMin)
+    local balance = weight / reach
+    if balance > 24.0 then
+        hiltMax = math.min(0.40, hiltMax + 0.03)
+        tipMin = math.max(0.62, tipMin - 0.02)
+    elseif balance < 8.0 then
+        hiltMax = math.max(0.16, hiltMax - 0.02)
+    end
+
+    local out = {
+        reachUnits = reachUnits, coneCos = coneCos, hiltMax = hiltMax, tipMin = tipMin,
+        hiltDmg = base.hiltDmg, hiltFatigue = base.hiltFatigue, hiltPush = base.hiltPush, hiltPoise = base.hiltPoise,
+        midDmg = base.midDmg, midFatigue = base.midFatigue, midPen = base.midPen,
+        tipDmg = hasKatana and (base.tipDmg + 0.04) or base.tipDmg,
+        tipFatigue = base.tipFatigue,
+        tipPen = hasRapier and math.max(base.tipPen, 0.26) or base.tipPen,
+    }
+    if recId ~= '' then pm_dynamicHitboxCache[recId] = out end
+    return out
 end
 local WEAPON_SEGMENT_PROFILES = {
     [Weapon.TYPE.ShortBladeOneHand] = {
