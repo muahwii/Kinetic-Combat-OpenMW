@@ -377,6 +377,10 @@ local function getArmorPenPowerMult(wt)
     return strMult * skillMult
 end
 
+local okGenHb, PM_GENERATED_HITBOXES = pcall(require, 'scripts.weaponcleave.weapon_hitboxes_generated')
+if not okGenHb or type(PM_GENERATED_HITBOXES) ~= 'table' then
+    PM_GENERATED_HITBOXES = {}
+end
 local WEAPON_SEGMENT_PROFILES = {
     [Weapon.TYPE.ShortBladeOneHand] = {
         hiltMax = 0.22, tipMin = 0.78,
@@ -447,7 +451,8 @@ local function getSweetSpotProfile(weapon, dist, maxRange, isFirstTarget)
     local rec = Weapon.record(weapon)
     if not rec then return 1.0, 0, 0.0, 'mid', nil end
 
-    local prof = WEAPON_SEGMENT_PROFILES[rec.type]
+    local recKey = string.lower(tostring(weapon.recordId or ''))
+    local prof = PM_GENERATED_HITBOXES[recKey] or WEAPON_SEGMENT_PROFILES[rec.type]
     if not prof then
         return 1.0, 0, 0.0, 'mid', nil
     end
@@ -1196,7 +1201,8 @@ end
 
 local function pm_updateProjectileHitbox(weapon, now)
     local rec = (weapon and weapon:isValid() and Weapon.objectIsInstance(weapon)) and Weapon.record(weapon) or nil
-    local prof = rec and PROJECTILE_HITBOX_PROFILES[rec.type] or nil
+    local genP = (weapon and weapon:isValid()) and PM_GENERATED_HITBOXES[string.lower(tostring(weapon.recordId or ''))] or nil
+    local prof = (genP and genP.isRanged and { radius = genP.projRadius or 10.0, speed = (PROJECTILE_HITBOX_PROFILES[rec.type] and PROJECTILE_HITBOX_PROFILES[rec.type].speed) or 2200.0, maxRange = (PROJECTILE_HITBOX_PROFILES[rec.type] and PROJECTILE_HITBOX_PROFILES[rec.type].maxRange) or 2800.0, grace = 0.06 }) or (rec and PROJECTILE_HITBOX_PROFILES[rec.type]) or nil
     local held = isUsePressed()
 
     if prof then
