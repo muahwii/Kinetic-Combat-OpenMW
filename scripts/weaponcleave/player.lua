@@ -1177,7 +1177,7 @@ local function pm_drawTarget3DBoxAndZones(targetAct, bHx, bHy, bHz, announce)
         end
     end
     local headZ = ap.z + (fullH * 0.74)
-    local legsZ = ap.z + (fullH * 0.36)
+    local legsZ = ap.z + (fullH * 0.48)
     for _, sx in ipairs({ -bHx, bHx }) do
         for _, sy in ipairs({ -bHy, bHy }) do
             pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, headZ), 'shield_skim', false)
@@ -1220,7 +1220,7 @@ local function pm_updateDevReticleScanner(now)
                         bestD, bestAct, bHx, bHy, bHz = proj, act, hx, hy, hz
                         local zR = math.max(0.0, math.min(1.0, (pt.z - ap.z) / math.max(1.0, fullH)))
                         bestZPct = math.floor(zR * 100 + 0.5)
-                        bestZone = (zR >= 0.74) and "HEAD" or ((zR <= 0.36) and "LEGS" or "TORSO/ARM")
+                        bestZone = (zR >= 0.74) and "HEAD" or ((zR <= 0.48) and "LEGS" or "TORSO/ARM")
                     end
                 end
             end
@@ -1261,7 +1261,7 @@ local function pm_reportDevHit(kind, targetActor, hitPos, segName, distVal, dmgV
         zPctStr = string.format(" Z%%=%d%%", math.floor(zRatio * 100 + 0.5))
         if zRatio >= 0.74 then
             zoneGuess = "HEAD"
-        elseif zRatio <= 0.36 then
+        elseif zRatio <= 0.48 then
             zoneGuess = "LEGS"
         else
             local yawT = targetActor.rotation:getYaw()
