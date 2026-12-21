@@ -769,6 +769,7 @@ local function pm_applyFootworkExposure(attack)
 end
 local pm_shieldRaiseActive = false
 local pm_shieldRaiseTimer = 0.0
+local pm_shieldParryWindowUntil = 0
 local pm_shieldRaiseSpeedAnchor = 0
 local pm_lastShieldBlockTime = -100
 local pm_lastShieldBlockAttackerId = nil
@@ -817,6 +818,7 @@ local function pm_updateOblivionShieldRaise(dt)
         if not pm_shieldRaiseActive then
             pm_shieldRaiseActive = true
             pm_shieldRaiseTimer = 0.0
+            pm_shieldParryWindowUntil = core.getSimulationTime() + 0.36
             pcall(animation.playBlended, self, 'shield', {
                 priority = animation.PRIORITY.Weapon + 1,
                 speed = 1.8,
@@ -976,7 +978,8 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     end
 
     -- Timed Shield Parry: pressing V within 0.22s of impact inside the front shield cone deflects cleanly with 0 stamina loss + riposte
-    if pm_shieldRaiseActive and pm_shieldRaiseTimer <= 0.22 then
+    if (pm_shieldRaiseActive and pm_shieldRaiseTimer <= 0.36) or (now <= (pm_shieldParryWindowUntil or 0)) then
+        pm_shieldParryWindowUntil = 0
         attack.successful = false
         if attack.damage then
             attack.damage.health = 0
