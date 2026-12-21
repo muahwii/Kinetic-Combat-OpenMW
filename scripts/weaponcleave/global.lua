@@ -119,8 +119,8 @@ local function onKineticFX(data)
         if core.sound and core.sound.playSound3d then pcall(core.sound.playSound3d, 'SwishM', pos, { volume = 0.95, pitch = 1.35 }) end
     end
     if allowHitstop and (not pm_hasExternalHitstop) and world.setSimulationTimeScale then
-        hitstopTimer = 0.025
-        pcall(world.setSimulationTimeScale, 0.08)
+        hitstopTimer = 0.018
+        pcall(world.setSimulationTimeScale, 0.35)
     end
 end
 
@@ -153,7 +153,7 @@ return {
     engineHandlers = {
         onUpdate = function(dt)
             if hitstopTimer > 0 then
-                local realStep = math.max(0.004, dt / 0.08)
+                local realStep = math.max(0.004, dt / 0.35)
                 hitstopTimer = hitstopTimer - realStep
                 if hitstopTimer <= 0 then
                     hitstopTimer = 0

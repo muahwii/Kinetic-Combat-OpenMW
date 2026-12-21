@@ -54,7 +54,7 @@ local function pm_sendKineticFX(pos, fxType, hitstop)
         pos = pos,
         fxType = fxType,
         sparks = getBeta('enableHitSparks', true),
-        hitstop = (hitstop == true) and getBeta('enableHitstop', true),
+        hitstop = (hitstop == true) and getBeta('enableHitstop', false),
     })
 end
 
@@ -122,7 +122,7 @@ local function pm_syncBetaFlagsToActors(now)
         enableSpellKnockback = getBeta('enableSpellKnockback', true),
         enableSmartAI = (settings:get('enableSmartAI') == nil) and getBeta('enableSmartAI', true) or (settings:get('enableSmartAI') == true),
         enableHitSparks = getBeta('enableHitSparks', true),
-        enableHitstop = getBeta('enableHitstop', true), masterModEnabled = (genSettings:get('masterModEnabled') ~= false),
+        enableHitstop = getBeta('enableHitstop', false), masterModEnabled = (genSettings:get('masterModEnabled') ~= false),
     }
     for _, act in ipairs(nearby.actors) do
         if act.id ~= self.id and act:isValid() and (act.position - self.position):length() <= 2500 then
@@ -832,6 +832,7 @@ local function pm_updateSlipAndEnemySwings(now)
     local is1H = pm_isOneHandCleaveWeapon(w)
     local strafing = math.abs((self.controls and self.controls.sideMovement) or 0) > 0.25
 
+    local function safeIsPlaying(a, g) local ok, res = pcall(animation.isPlaying, a, g); return ok and res end
     local myPosSlip = self.position
     local mx, my, mz = myPosSlip.x, myPosSlip.y, myPosSlip.z
     for _, act in ipairs(nearby.actors) do
@@ -841,10 +842,7 @@ local function pm_updateSlipAndEnemySwings(now)
             if math.abs(adx) <= 170 and math.abs(ady) <= 170 and math.abs(adz) <= 170 then
                 local dist = math.sqrt((adx * adx) + (ady * ady) + (adz * adz))
                 if dist <= 165 then
-                local function safeIsPlaying(a, g)
-                    local ok, res = pcall(animation.isPlaying, a, g)
-                    return ok and res
-                end
+
                 local attacking = safeIsPlaying(act, 'weapononehand')
                     or safeIsPlaying(act, 'weapontwohand')
                     or safeIsPlaying(act, 'weapontwowide')
@@ -1236,10 +1234,12 @@ local function onUpdate(dt)
     local myPos = self.position
     local hits = {}
 
+    local cullPad = (activeSwing.maxRange or 180) + 90
     for _, actor in ipairs(nearby.actors) do
-        if not pm_isProtectedAllyInCombat(actor) and not activeSwing.hitIds[actor.id]
-           and actor:isValid()
-           and not Actor.isDead(actor) then
+        if actor.id ~= self.id and not activeSwing.hitIds[actor.id] and actor:isValid() then
+            local ap = actor.position
+            if math.abs(ap.x - myPos.x) <= cullPad and math.abs(ap.y - myPos.y) <= cullPad and math.abs(ap.z - myPos.z) <= cullPad
+               and not Actor.isDead(actor) and not pm_isProtectedAllyInCombat(actor) then
 
             local dist, dx, dy = pm_evalActor3DHitbox(actor, myPos, activeSwing.maxRange, currPitch)
             if dist then
@@ -1251,6 +1251,7 @@ local function onUpdate(dt)
                         sweepOrder = math.abs(normalizeAngle(targetYaw - prevYaw)),
                     })
                 end
+            end
             end
         end
     end

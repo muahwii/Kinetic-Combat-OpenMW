@@ -768,6 +768,12 @@ local function rollAimTarget()
     return 'thrust'
 end
 
+local pm_cachedAiIface = nil
+local pm_roleCached = false
+local pm_cachedIsHealer = false
+local pm_cachedIsCaster = false
+local pm_cachedClsLower = ''
+
 local function pm_updateSquadTactics()
     pm_squadMove = 0
     pm_squadSide = 0
@@ -780,9 +786,13 @@ local function pm_updateSquadTactics()
         return
     end
 
-    local okAi, aiIface = pcall(function() return require('openmw.interfaces').AI end)
-    local okCt, combatTarget = pcall(function() return okAi and aiIface and aiIface.getActiveTarget and aiIface.getActiveTarget('Combat') or nil end)
-    if not okCt then combatTarget = nil end
+    if not pm_cachedAiIface then
+        local okAi, aiMod = pcall(require, 'openmw.interfaces')
+        pm_cachedAiIface = (okAi and aiMod and aiMod.AI) or false
+    end
+    local aiIface = pm_cachedAiIface
+    if not aiIface or not aiIface.getActiveTarget then return end
+    local combatTarget = aiIface.getActiveTarget('Combat')
     if not combatTarget or not combatTarget:isValid() or not types.Player.objectIsInstance(combatTarget) then
         return
     end
@@ -798,40 +808,42 @@ local function pm_updateSquadTactics()
     end
     if pDistSq > 202500 then return end
 
-    local isHealerRole = false
-    local isCasterRole = false
-    local clsLower = ''
-    if types.NPC.objectIsInstance(self) then
-        local rec = types.NPC.record(self)
-        clsLower = string.lower((rec and rec.class) or '')
-        local eqLeft = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
-        local eqRight = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
-        local hasFrontlineGear = (eqLeft and eqLeft:isValid() and types.Armor.objectIsInstance(eqLeft) and types.Armor.record(eqLeft).type == types.Armor.TYPE.Shield)
-            or (eqRight and eqRight:isValid() and types.Weapon.objectIsInstance(eqRight))
-        local isGuardClass = (string.find(clsLower, 'guard', 1, true) ~= nil or string.find(clsLower, 'ordinator', 1, true) ~= nil or clsLower == 'warrior' or clsLower == 'knight' or clsLower == 'crusader' or clsLower == 'barbarian' or clsLower == 'scout' or clsLower == 'archer')
-
-        if not hasFrontlineGear and not isGuardClass then
-            isHealerRole = (string.find(clsLower, 'healer', 1, true) ~= nil or clsLower == 'priest' or clsLower == 'monk' or clsLower == 'pilgrim' or clsLower == 'savant' or clsLower == 'cleric')
-            if not isHealerRole then
-                pcall(function()
+    if not pm_roleCached then
+        pm_roleCached = true
+        if types.NPC.objectIsInstance(self) then
+            local rec = types.NPC.record(self)
+            pm_cachedClsLower = string.lower((rec and rec.class) or '')
+            local cls = pm_cachedClsLower
+            local isGuardClass = (string.find(cls, 'guard', 1, true) ~= nil or string.find(cls, 'ordinator', 1, true) ~= nil or cls == 'warrior' or cls == 'knight' or cls == 'crusader' or cls == 'barbarian' or cls == 'scout' or cls == 'archer')
+            if not isGuardClass then
+                pm_cachedIsHealer = (string.find(cls, 'healer', 1, true) ~= nil or cls == 'priest' or cls == 'monk' or cls == 'pilgrim' or cls == 'savant' or cls == 'cleric')
+                if not pm_cachedIsHealer then
                     local spList = types.Actor.spells(self)
                     for i = 1, #spList do
                         local spRec = spList[i]
                         if spRec.type == core.magic.SPELL_TYPE.Spell and spRec.effects then
                             for _, eff in ipairs(spRec.effects) do
                                 if eff.id == core.magic.EFFECT_TYPE.RestoreHealth then
-                                    isHealerRole = true
+                                    pm_cachedIsHealer = true
                                     break
                                 end
                             end
                         end
-                        if isHealerRole then break end
+                        if pm_cachedIsHealer then break end
                     end
-                end)
+                end
+                pm_cachedIsCaster = (not pm_cachedIsHealer) and (cls == 'mage' or cls == 'sorcerer' or cls == 'warlock' or cls == 'witch' or cls == 'necromancer' or cls == 'enchanter' or cls == 'witchhunter')
             end
-            isCasterRole = (not isHealerRole) and (clsLower == 'mage' or clsLower == 'sorcerer' or clsLower == 'warlock' or clsLower == 'witch' or clsLower == 'necromancer' or clsLower == 'enchanter' or clsLower == 'witchhunter')
         end
     end
+
+    local clsLower = pm_cachedClsLower
+    local eqLeft = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+    local eqRight = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    local hasFrontlineGear = (eqLeft and eqLeft:isValid() and types.Armor.objectIsInstance(eqLeft) and types.Armor.record(eqLeft).type == types.Armor.TYPE.Shield)
+        or (eqRight and eqRight:isValid() and types.Weapon.objectIsInstance(eqRight))
+    local isHealerRole = (not hasFrontlineGear) and pm_cachedIsHealer
+    local isCasterRole = (not hasFrontlineGear) and pm_cachedIsCaster
     local pDist = math.sqrt(pDistSq)
     local myAngle = math.atan2(sp.x - pp.x, sp.y - pp.y)
     local leftCrowded, rightCrowded, frontBlocked = false, false, false
@@ -1058,6 +1070,8 @@ return {
                 pm_hesitateTimer = math.max(0, pm_hesitateTimer - dt)
                 self.controls.movement = -1
                 self.controls.use = 0
+                self.controls.sideMovement = 0
+                self.controls.run = false
                 return
             end
 
@@ -1144,7 +1158,7 @@ return {
                         pm_smoothMove = pm_smoothMove + ((pm_squadMove or 0) - pm_smoothMove) * blend
                         pm_smoothSide = pm_smoothSide + (((pm_squadSide or 0) * 0.72) - pm_smoothSide) * blend
                         self.controls.movement = (math.abs(pm_smoothMove) > 0.05) and pm_smoothMove or 0
-                        if math.abs(pm_smoothSide) > 0.05 then self.controls.sideMovement = pm_smoothSide end
+                        self.controls.sideMovement = (math.abs(pm_smoothSide) > 0.05) and pm_smoothSide or 0
                     end
                     return
                 elseif pm_isBacklineCaster then
@@ -1168,7 +1182,7 @@ return {
                         pm_smoothMove = pm_smoothMove + ((pm_squadMove or 0) - pm_smoothMove) * blend
                         pm_smoothSide = pm_smoothSide + (((pm_squadSide or 0) * 0.72) - pm_smoothSide) * blend
                         self.controls.movement = (math.abs(pm_smoothMove) > 0.05) and pm_smoothMove or 0
-                        if math.abs(pm_smoothSide) > 0.05 then self.controls.sideMovement = pm_smoothSide end
+                        self.controls.sideMovement = (math.abs(pm_smoothSide) > 0.05) and pm_smoothSide or 0
                         return
                     end
                 end
@@ -1192,11 +1206,9 @@ return {
             else
                 local blend = math.min(1, 7.0 * dt)
                 pm_smoothSide = pm_smoothSide + ((pm_squadSide or 0) - pm_smoothSide) * blend
-                if math.abs(pm_smoothSide) > 0.08 then
-                    self.controls.sideMovement = pm_smoothSide
-                end
+                                    self.controls.sideMovement = (math.abs(pm_smoothSide) > 0.08) and pm_smoothSide or 0
             end
-            if pm_squadSprint then
+                        if pm_squadSprint and ((math.abs(self.controls.movement or 0) > 0.1) or (math.abs(self.controls.sideMovement or 0) > 0.1)) then
                 self.controls.run = true
             end
         end,
