@@ -726,7 +726,7 @@ local function onCleaveTrigger(data)
             return
         end
         lastSwingStartTime = now
-        local maxRange1H = getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE)
+        local maxRange1H = math.max(getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE), getReach(weapon) * 0.88)
         local offhandItem = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedLeft)
         local shieldPenalty = (offhandItem and offhandItem:isValid() and types.Armor.objectIsInstance(offhandItem)) and 0.75 or 1.0
         local carryFrac  = (getSetting('oneHandCleaveCarryPct', 38) / 100.0) * shieldPenalty
@@ -788,7 +788,7 @@ local function onCleaveTrigger(data)
         weapon = weapon,
         currentDamage = math.max(1, math.floor(dmg * pm_getNativeFlickMult() + 0.5)),
         decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
-        maxRange = pm_isOneHandCleaveWeapon(weapon) and getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE) or getReach(weapon),
+        maxRange = pm_isOneHandCleaveWeapon(weapon) and math.max(getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE), getReach(weapon) * 0.88) or getReach(weapon),
         prevYaw = self.rotation:getYaw(),
         extraHits = 0,
         hasFirstTarget = true,
@@ -1204,7 +1204,7 @@ local function onUpdate(dt)
                 weapon = weapon,
                 currentDamage = baseDmg,
                 decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
-                maxRange = pm_isOneHandCleaveWeapon(weapon) and getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE) or getReach(weapon),
+                maxRange = pm_isOneHandCleaveWeapon(weapon) and math.max(getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE), getReach(weapon) * 0.88) or getReach(weapon),
                 prevYaw = self.rotation:getYaw(),
                 extraHits = 0,
                 hasFirstTarget = false,
