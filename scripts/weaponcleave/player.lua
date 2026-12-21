@@ -818,55 +818,56 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local capBotZ = actPos.z
     local capTopZ = actPos.z + math.max(42.0, fullHeight)
 
-    -- Project target onto the exact center-crosshair 3D ray (-89 deg overhead to +89 deg underfoot)
-    local toActorX = actPos.x - eyeOrigin.x
-    local toActorY = actPos.y - eyeOrigin.y
-    local toActorZ = (actPos.z + math.max(18.0, hz)) - eyeOrigin.z
-    local projAlong = math.max(0.0, math.min(maxRayReach + bodyRadius, toActorX * aimDir3D.x + toActorY * aimDir3D.y + toActorZ * aimDir3D.z))
-    local bladePt = eyeOrigin + (aimDir3D * projAlong)
-
-    local atkType = activeSwing and activeSwing.attackType or 'slash'
-    local isCleaveTarget = activeSwing and activeSwing.hasFirstTarget
-    local zPad = (atkType == 'chop') and 26.0 or ((atkType == 'thrust') and 10.0 or 16.0)
-    if bladePt.z < (capBotZ - zPad) or bladePt.z > (capTopZ + zPad) then
-        return nil
-    end
-
-    local clampedHitZ = math.max(capBotZ, math.min(capTopZ, bladePt.z))
-    local exactHitPos = util.vector3(bladePt.x, bladePt.y, clampedHitZ)
-
-    -- Oriented 3D blade-plane clearance with diagonal strafe/roll tilt & true 3D plane-normal projection
-    local diffX = bladePt.x - actPos.x
-    local diffY = bladePt.y - actPos.y
-    local diffZ = bladePt.z - clampedHitZ
-    local perpDist3D = math.sqrt((diffX * diffX) + (diffY * diffY) + (diffZ * diffZ))
-
     local worldUp = util.vector3(0, 0, 1)
     local right3D = aimDir3D:cross(worldUp)
     if right3D:length() > 0.001 then right3D = right3D:normalize() else right3D = util.vector3(1, 0, 0) end
     local up3D = right3D:cross(aimDir3D):normalize()
 
+    local atkType = activeSwing and activeSwing.attackType or 'slash'
+    local isCleaveTarget = activeSwing and activeSwing.hasFirstTarget
     local sideIn = (self.controls and self.controls.sideMovement) or 0
     local camRoll = (camera and camera.getRoll and camera.getRoll()) or 0
     local tiltAngle = (atkType == 'chop') and 1.5708
         or ((atkType == 'thrust') and 0.0
         or (camRoll + (sideIn * 0.66)))
 
+    local sweepAxis = (right3D * math.cos(tiltAngle) + up3D * math.sin(tiltAngle)):normalize()
+    local fanAngles = (atkType == 'thrust') and { 0.0 }
+        or ((atkType == 'chop') and { -0.16, 0.0, 0.16 }
+        or { -0.26, 0.0, 0.26 })
+
+    local toActorX = actPos.x - eyeOrigin.x
+    local toActorY = actPos.y - eyeOrigin.y
+    local toActorZ = (actPos.z + math.max(18.0, hz)) - eyeOrigin.z
+
+    local zPad = (atkType == 'chop') and 26.0 or ((atkType == 'thrust') and 10.0 or 16.0)
     local bladePlaneRadius = isCleaveTarget and (bodyRadius + 25.0)
         or ((atkType == 'thrust') and (bodyRadius + 6.0)
         or ((atkType == 'chop') and (bodyRadius + 11.0)
         or (bodyRadius + 23.0)))
 
-    if atkType == 'slash' and math.abs(tiltAngle) > 0.12 then
-        local planeNormal = (up3D * math.cos(tiltAngle) - right3D * math.sin(tiltAngle)):normalize()
-        local planeOff = math.abs(diffX * planeNormal.x + diffY * planeNormal.y + diffZ * planeNormal.z)
-        if planeOff > (bodyRadius + 14.0) or perpDist3D > (bladePlaneRadius + 3.0) then
-            return nil
+    local bestPerp, bestExactHit, bestClampedZ = 99999, nil, nil
+    for _, ang in ipairs(fanAngles) do
+        local rayDir = (aimDir3D * math.cos(ang) + sweepAxis * math.sin(ang)):normalize()
+        local projAlong = math.max(0.0, math.min(maxRayReach + bodyRadius, toActorX * rayDir.x + toActorY * rayDir.y + toActorZ * rayDir.z))
+        local bladePt = eyeOrigin + (rayDir * projAlong)
+        if bladePt.z >= (capBotZ - zPad) and bladePt.z <= (capTopZ + zPad) then
+            local cZ = math.max(capBotZ, math.min(capTopZ, bladePt.z))
+            local dX, dY, dZ = bladePt.x - actPos.x, bladePt.y - actPos.y, bladePt.z - cZ
+            local pDist = math.sqrt((dX * dX) + (dY * dY) + (dZ * dZ))
+            if pDist <= bladePlaneRadius and pDist < bestPerp then
+                bestPerp = pDist
+                bestClampedZ = cZ
+                bestExactHit = util.vector3(bladePt.x, bladePt.y, cZ)
+            end
         end
-    elseif perpDist3D > bladePlaneRadius then
-        return nil
     end
 
+    if not bestExactHit then
+        return nil
+    end
+    local clampedHitZ = bestClampedZ
+    local exactHitPos = bestExactHit
     local dist3D = math.sqrt((dx * dx) + (dy * dy) + ((clampedHitZ - (myPos.z + 114.0)) * (clampedHitZ - (myPos.z + 114.0))))
     local surfaceDist = math.max(1.0, dist3D - bodyRadius)
     if surfaceDist > maxRange then return nil end
@@ -1167,6 +1168,7 @@ end
 local pm_devModeSessionOverride = nil
 local pm_wasF8Pressed = false
 local pm_wasF9Pressed = false
+local pm_wasF10Pressed = false
 local pm_devStats = { swings = 0, hits = 0, heads = 0, tips = 0, sumDist = 0, maxDmg = 0 }
 local function pm_isDevHitCoordsEnabled()
     if pm_devModeSessionOverride ~= nil then return pm_devModeSessionOverride end
@@ -1275,7 +1277,7 @@ local function pm_checkPresetsAndMaintenance(now)
         pcall(function() betaSettings:set('enableDevHitCoords', nextState) end)
         if nextState then
             pm_devStats = { swings = 0, hits = 0, heads = 0, tips = 0, sumDist = 0, maxDmg = 0 }
-            ui.showMessage('Dev Mode ON (F8=Toggle | F9=3D Hitbox Corners)')
+            ui.showMessage('Dev Mode ON (F8=Toggle | F9=3D Box+Zones | F10=Full Reset)')
         else
             local avgD = (pm_devStats.hits > 0) and math.floor(pm_devStats.sumDist / pm_devStats.hits + 0.5) or 0
             local hsPct = (pm_devStats.hits > 0) and math.floor((pm_devStats.heads / pm_devStats.hits) * 100 + 0.5) or 0
@@ -1324,13 +1326,37 @@ local function pm_checkPresetsAndMaintenance(now)
                     end
                 end
             end
-            local boxMsg = string.format("[DEV 3D BOX] %s | HalfSize=(%.1f, %.1f, %.1f) | FullH=%.1f",
-                tostring(bestAct.recordId or "actor"), bHx, bHy, bHz, fullH)
+            local headZ = ap.z + (fullH * 0.74)
+            local legsZ = ap.z + (fullH * 0.36)
+            for _, sx in ipairs({ -bHx, bHx }) do
+                for _, sy in ipairs({ -bHy, bHy }) do
+                    pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, headZ), 'shield_skim', false)
+                    pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, legsZ), 'shield_skim', false)
+                end
+            end
+            local boxMsg = string.format("[DEV 3D BOX] %s | HalfSize=(%.1f, %.1f, %.1f) | FullH=%.1f | HeadZ=%.0f | LegsZ=%.0f",
+                tostring(bestAct.recordId or "actor"), bHx, bHy, bHz, fullH, headZ, legsZ)
             ui.showMessage(boxMsg)
             print(boxMsg)
         end
     end
     pm_wasF9Pressed = f9Down
+
+    local f10Down = (input and input.isKeyPressed and input.KEY and input.KEY.F10 and input.isKeyPressed(input.KEY.F10)) or false
+    if f10Down and not pm_wasF10Pressed and pm_isDevHitCoordsEnabled() then
+        local hpS = Actor.stats.dynamic.health(self)
+        local mgS = Actor.stats.dynamic.magicka(self)
+        local ftS = Actor.stats.dynamic.fatigue(self)
+        if hpS then hpS.current = hpS.base end
+        if mgS then mgS.current = mgS.base end
+        if ftS then ftS.current = ftS.base end
+        pm_momentumStacks = 0
+        self:sendEvent('PM_ClearPlayerDents', {})
+        self:sendEvent('PM_CureConcussion', {})
+        ui.showMessage('[DEV RESET] Full HP/Magicka/Fatigue + Cleared Dents, Trauma & Momentum')
+        print('[PM-DEV] Full combat state reset via F10')
+    end
+    pm_wasF10Pressed = f10Down
     pm_updateDevReticleScanner(now)
     pm_updateDrawnWeaponSpeed(now)
     pm_syncBetaFlagsToActors(now)
@@ -1643,6 +1669,9 @@ local function pm_updateProjectileHitbox(weapon, now)
     local segB = p.origin + (p.dir * currDist)
     p.lastDist = currDist
 
+    if pm_isDevHitCoordsEnabled() then
+        pm_sendKineticFX(segB, 'shield_skim', false)
+    end
     -- Stop at solid geometry/walls so projectiles never clip through cover
     local okWall, wallRay = pcall(nearby.castRay, segA, segB, { ignore = self })
     if okWall and wallRay and wallRay.hit and not wallRay.hitObject then
