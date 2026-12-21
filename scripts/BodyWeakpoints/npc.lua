@@ -25,6 +25,16 @@ local function getNearestPlayer()
     return bestPlayer, bestDist
 end
 
+-- Ranged Hitbox Thresholds (when Player shoots NPC)
+local HEAD_THRESHOLD = 0.84
+local LEGS_THRESHOLD = 0.36
+local ARM_MIN_RATIO = 0.38
+local ARM_MAX_RATIO = 0.80
+local ARM_LATERAL_MIN = 13.0
+
+-- Rate Limiting per NPC
+local MAX_WEAKPOINTS_PER_MIN = 4
+local WEAKPOINT_COOLDOWN = 4.0
 local HEAD_SWING_LOCKOUT = 2
 
 -- Roll 2: Proc Chance
@@ -65,6 +75,7 @@ end
 
 local ZONE_SLOTS = {
     head  = { types.Actor.EQUIPMENT_SLOT.Helmet },
+    torso = { types.Actor.EQUIPMENT_SLOT.Cuirass },
     arm   = {
         types.Actor.EQUIPMENT_SLOT.LeftPauldron,
         types.Actor.EQUIPMENT_SLOT.RightPauldron,
