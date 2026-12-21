@@ -456,8 +456,9 @@ local function resolveBodyZone(attack)
                 return 'head', 'head'
             elseif zRatio <= 0.45 then
                 return 'legs', 'legs'
-            elseif zRatio > 0.45 and zRatio <= 0.56 and lateralDist >= (10.5 * math.max(0.5, self.scale or 1.0)) then
-                return 'arm', armSide
+            elseif zRatio > 0.45 and zRatio <= 0.56 and (lateralDist >= (10.5 * math.max(0.5, self.scale or 1.0)) or forwardDist >= (8.5 * math.max(0.5, self.scale or 1.0))) then
+                local handSide = (forwardDist >= (8.5 * math.max(0.5, self.scale or 1.0)) and lateralDist < (8.0 * math.max(0.5, self.scale or 1.0))) and 'rightarm' or armSide
+                return 'arm', handSide
             end
             return 'torso', 'torso'
         end

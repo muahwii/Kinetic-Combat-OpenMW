@@ -1225,12 +1225,14 @@ local function pm_updateDevReticleScanner(now)
                         bestZPct = math.floor(zR * 100 + 0.5)
                         local yawT = act.rotation:getYaw()
                         local lX, lY = -math.cos(yawT), math.sin(yawT)
+                        local fX, fY = math.sin(yawT), math.cos(yawT)
                         local signedLat = (pt.x - ap.x) * lX + (pt.y - ap.y) * lY
+                        local fwdOff = (pt.x - ap.x) * fX + (pt.y - ap.y) * fY
                         local latOff = math.abs(signedLat)
                         local shItem = Actor.getEquipment(act, Actor.EQUIPMENT_SLOT.CarriedLeft)
                         local hasDrawnSh = (Actor.getStance(act) == Actor.STANCE.Weapon) and shItem and shItem:isValid() and Armor.objectIsInstance(shItem) and (Armor.record(shItem).type == Armor.TYPE.Shield)
-                        local isOnShield = hasDrawnSh and (signedLat >= (10.0 * s)) and (zR >= 0.42 and zR <= 0.72)
-                        local isHandLat = (not isOnShield) and (zR > 0.45 and zR <= 0.56 and latOff >= (10.5 * s))
+                        local isOnShield = hasDrawnSh and (signedLat >= (13.0 * s)) and (zR >= 0.42 and zR <= 0.58)
+                        local isHandLat = (not isOnShield) and (zR > 0.45 and zR <= 0.56) and (latOff >= (10.5 * s) or fwdOff >= (8.5 * s))
                         bestZone = (zR >= 0.68) and "HEAD" or (isOnShield and "SHIELD" or ((zR <= 0.45) and "LEGS" or (isHandLat and "HAND (DISARM)" or "TORSO")))
                     end
                 end
