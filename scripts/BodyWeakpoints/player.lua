@@ -976,6 +976,11 @@ local function bw_reportDevIncoming(label, zone, fwdDot, pitch, pos)
     print(msg)
 end
 
+local function bw_isNGardeActive()
+    return (I and (I.NGarde ~= nil or I.ngarde ~= nil))
+        or (core.contentFiles and (core.contentFiles.has('ngarde.omwscripts') or core.contentFiles.has('NGarde.omwscripts') or core.contentFiles.has('ngarde.esp') or core.contentFiles.has('NGarde.esp')))
+end
+
 local function pm_tryDirectionalShieldBlock(attack, zone)
     if not pm_shieldRaiseActive then return false end
     if not attack or not attack.attacker or not attack.attacker:isValid() then return false end
@@ -1104,7 +1109,8 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     end
 
     local rawDmg = (attack.damage and attack.damage.health) or 10
-    local activeStamMult = pm_shieldRaiseActive and 0.70 or 1.0
+    local ngardeMult = bw_isNGardeActive() and 0.65 or 1.0
+    local activeStamMult = (pm_shieldRaiseActive and 0.70 or 1.0) * ngardeMult
     local stamCost = math.max(2, math.floor(rawDmg * math.max(0.25, 0.85 - (blkSkill * 0.005)) * shBox.stamMult * activeStamMult + 0.5))
     if fat then
         fat.current = math.max(0, fat.current - stamCost)
@@ -1118,7 +1124,7 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
 
     if pm_shieldRaiseActive then
         pm_awardShieldBlockXP(1.0)
-    else
+    elseif not bw_isNGardeActive() then
         pcall(animation.cancel, self, 'shield')
     end
     local blockZ = (zone == 'head') and 118 or ((zone == 'legs') and 42 or 88)
@@ -1172,7 +1178,7 @@ local function onHit(attack)
     if not getOpt(secGeneral, 'masterModEnabled', true) then return end
     if pm_playerHasShield() and ((not attack.damage) or (attack.damage.health or 0) <= 0) then
         pm_restoreVanillaBlockedDamage(attack)
-        if not pm_shieldRaiseActive then pcall(animation.cancel, self, 'shield') end
+        if not pm_shieldRaiseActive and not bw_isNGardeActive() then pcall(animation.cancel, self, 'shield') end
     end
     if not attack.isWeaponCleave and attack.damage and attack.damage.health and attack.damage.health > 0 then bw_nativeRumble(math.min(1.0, 0.20 + attack.damage.health/60.0), math.min(1.0, 0.30 + attack.damage.health/50.0), 95) end
     if attack and attack.isWeaponCleave then return end
