@@ -1271,7 +1271,7 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
         local hitCp = math.cos(hitPitch)
         local hitDir = util.vector3(math.sin(currYaw) * hitCp, math.cos(currYaw) * hitCp, -math.sin(hitPitch))
         local hitDist = math.max(24.0, entry.dist or activeSwing.maxRange or 90.0)
-        local swingHitPos = self.position + util.vector3(0, 0, 114.0) + (hitDir * hitDist)
+        local swingHitPos = entry.exactHitPos or (self.position + util.vector3(0, 0, 114.0) + (hitDir * hitDist))
         pm_nativeRumble(math.min(1.0, 0.25 + (dmg or 10)/70.0), math.min(1.0, 0.35 + (dmg or 10)/60.0), 110); entry.actor:sendEvent('WeaponCleave_TakeHit', {
             attacker = self,
             weapon = (activeSwing.weapon and activeSwing.weapon:isValid()) and activeSwing.weapon or nil,
