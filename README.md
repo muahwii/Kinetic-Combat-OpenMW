@@ -1,9 +1,9 @@
-# Precision & Momentum: True 3D Combat Overhaul (v2.0.0)
+# Precision & Momentum: True 3D Combat Overhaul (v2.1.0)
 
-**For OpenMW 0.50 / 0.51 / 0.52+** *(pure Lua via `.omwscripts` with zero `.esp` edits — compatible out of the box with Tamriel Rebuilt, Project Cyrodiil, SHotN, and modded weapons/armor).*
+**For OpenMW 0.50 / 0.51 / 0.52+** *(pure Lua via `.omwscripts` with zero `.esp` edits â€” compatible out of the box with Tamriel Rebuilt, Project Cyrodiil, SHotN, and modded weapons/armor).*
 
 ## Core Systems
-- **Exact Center-Crosshair 3D Ray & Capsule Hitboxes:** Swings trace directly along your center-screen camera ray in 1st-person and 3rd-person (`-89°` overhead to `+89°` underfoot) with world-geometry collision checks, multi-target cleave carry-through, late-arc grazing falloff, and indoor horizontal wall clanks that reward vertical chops and thrusts.
+- **Exact Center-Crosshair 3D Ray & Capsule Hitboxes:** Swings trace directly along your center-screen camera ray in 1st-person and 3rd-person (`-89Â°` overhead to `+89Â°` underfoot) with world-geometry collision checks, multi-target cleave carry-through, late-arc grazing falloff, and indoor horizontal wall clanks that reward vertical chops and thrusts.
 - **Dynamic Equipment & Creature 3D Hitboxes:** Equipped shields, pauldrons, cuirasses, helmets, and oversized creatures dynamically expand physical 3D hit volumes (`1.0s` TTL cached for high FPS).
 - **Planted-Feet Shield Raise (`V`), Shield Bash & Rim Skims:** Holding **`V`** plants your feet in an active mid-guard stance (`1.0s` cooldown on release), pressing **Attack while holding `V`** performs a close-quarters **Shield Bash**, simultaneous multi-enemy strikes break your guard/poise, and overhead or edge blows skim off shield rims for partial glancing damage.
 - **Dynamic 3-Segment Sweet Spots & Haft Shoves:** Every melee weapon dynamically computes `hilt`, `mid`, and `tip` sweet-spot ratios from its own stats and bounding box; point-blank strikes inside long reach land as wall-crushing haft shoves.

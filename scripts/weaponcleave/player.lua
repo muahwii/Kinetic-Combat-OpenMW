@@ -810,31 +810,49 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     end
 
     local fullHeight = hz * 2.0
-    local targetMidZ = actPos.z + math.max(18.0, hz)
-    local selfScale = math.max(0.5, self.scale or 1.0)
-    local pivotZ = myPos.z + (92.0 * selfScale)
-    local dz = targetMidZ - pivotZ
-    local dist3D = math.sqrt((centerDist * centerDist) + (dz * dz))
+    local eyeOrigin, aimDir3D = pm_getCrosshairRay3D()
+    local camOffset = (eyeOrigin - myPos):length()
+    local maxRayReach = maxRange + camOffset
 
     local bodyRadius = math.min(54.0, math.max(hx, hy) * 0.65)
-    local surfaceDist = math.max(1.0, dist3D - bodyRadius)
-    if surfaceDist > maxRange then return nil end
+    local capBotZ = actPos.z
+    local capTopZ = actPos.z + math.max(42.0, fullHeight)
 
-    -- Exact crosshair slope projection (clamped at +/- 55 deg) for steep aerial & downhill tracking
-    local clampedPitch = math.max(-0.96, math.min(0.96, aimPitch or 0.0))
-    local bladeZ = pivotZ - (math.tan(clampedPitch) * centerDist)
+    -- Project target onto the exact center-crosshair 3D ray (-89 deg overhead to +89 deg underfoot)
+    local toActorX = actPos.x - eyeOrigin.x
+    local toActorY = actPos.y - eyeOrigin.y
+    local toActorZ = (actPos.z + math.max(18.0, hz)) - eyeOrigin.z
+    local projAlong = math.max(0.0, math.min(maxRayReach + bodyRadius, toActorX * aimDir3D.x + toActorY * aimDir3D.y + toActorZ * aimDir3D.z))
+    local bladePt = eyeOrigin + (aimDir3D * projAlong)
 
-    local isChop = activeSwing and (activeSwing.attackType == 'chop')
-    local zPadBottom = isChop and 34.0 or 22.0
-    local zPadTop = isChop and 36.0 or 24.0
-    local minZ = actPos.z - zPadBottom
-    local maxZ = actPos.z + math.max(42.0, fullHeight) + zPadTop
-
-    if bladeZ < minZ or bladeZ > maxZ then
+    local atkType = activeSwing and activeSwing.attackType or 'slash'
+    local isCleaveTarget = activeSwing and activeSwing.hasFirstTarget
+    local zPad = (atkType == 'chop') and 26.0 or ((atkType == 'thrust') and 10.0 or 16.0)
+    if bladePt.z < (capBotZ - zPad) or bladePt.z > (capTopZ + zPad) then
         return nil
     end
 
-    -- Cached world-geometry line-of-sight check (once per actor per swing): never cleave through floors/walls
+    local clampedHitZ = math.max(capBotZ, math.min(capTopZ, bladePt.z))
+    local exactHitPos = util.vector3(bladePt.x, bladePt.y, clampedHitZ)
+
+    -- Oriented 3D blade-plane clearance: tight needle for thrust, narrow vertical plane for chop, wide fan for slash
+    local diffX = bladePt.x - actPos.x
+    local diffY = bladePt.y - actPos.y
+    local diffZ = bladePt.z - clampedHitZ
+    local perpDist3D = math.sqrt((diffX * diffX) + (diffY * diffY) + (diffZ * diffZ))
+    local bladePlaneRadius = isCleaveTarget and (bodyRadius + 24.0)
+        or ((atkType == 'thrust') and (bodyRadius + 6.0)
+        or ((atkType == 'chop') and (bodyRadius + 11.0)
+        or (bodyRadius + 22.0)))
+    if perpDist3D > bladePlaneRadius then
+        return nil
+    end
+
+    local dist3D = math.sqrt((dx * dx) + (dy * dy) + ((clampedHitZ - (myPos.z + 114.0)) * (clampedHitZ - (myPos.z + 114.0))))
+    local surfaceDist = math.max(1.0, dist3D - bodyRadius)
+    if surfaceDist > maxRange then return nil end
+
+    -- Cached world-geometry line-of-sight check to exact 3D impact point
     local losOk = true
     if activeSwing then
         activeSwing.losCache = activeSwing.losCache or {}
@@ -843,11 +861,9 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
             losOk = cached
         else
             pm_rayIgnoreList = pm_rayIgnoreList or { self, nil }
+            pm_rayIgnoreList[1] = self
             pm_rayIgnoreList[2] = actor
-            pm_rayOpts = pm_rayOpts or { ignore = pm_rayIgnoreList }
-            local rayStart = util.vector3(myPos.x, myPos.y, pivotZ)
-            local rayEnd = util.vector3(actPos.x, actPos.y, targetMidZ)
-            local okRay, ray = pcall(nearby.castRay, rayStart, rayEnd, pm_rayOpts)
+            local okRay, ray = pcall(nearby.castRay, eyeOrigin, exactHitPos, { ignore = pm_rayIgnoreList })
             if okRay and ray and ray.hit and pm_isSolidObstacle(ray.hitObject) then
                 losOk = false
             end
@@ -858,7 +874,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
         return nil
     end
 
-    return surfaceDist, dx, dy
+    return surfaceDist, dx, dy, exactHitPos
 end
 local function pm_checkWallStrike(swing)
     if not getSetting('wallClankRecoil', true) then return false end
@@ -1136,30 +1152,95 @@ local function pm_isDevHitCoordsEnabled()
     return getBeta('enableDevHitCoords', false)
 end
 
+local pm_lastDevReticleScan = 0
+local function pm_updateDevReticleScanner(now)
+    if not pm_isDevHitCoordsEnabled() then return end
+    if (now - pm_lastDevReticleScan) < 0.45 then return end
+    pm_lastDevReticleScan = now
+    local eyeOrigin, aimDir3D = pm_getCrosshairRay3D()
+    local bestAct, bestD, bestZPct, bestZone, bestBoxStr = nil, 9999, 0, "?", ""
+    for _, act in ipairs(nearby.actors) do
+        if act.id ~= self.id and act:isValid() and not Actor.isDead(act) then
+            local ap = act.position
+            local tx, ty = ap.x - eyeOrigin.x, ap.y - eyeOrigin.y
+            local horizD = math.sqrt(tx * tx + ty * ty)
+            if horizD > 1.0 and horizD <= 320.0 then
+                local s = math.max(0.1, act.scale or 1.0)
+                local okB, bbox = pcall(function() return act:getBoundingBox() end)
+                local hx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
+                local hy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
+                local hz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
+                hx, hy, hz = pm_getEquipmentHitboxExpansion(act, hx, hy, hz)
+                local fullH = hz * 2.0
+                local proj = math.max(0.0, tx * aimDir3D.x + ty * aimDir3D.y + ((ap.z + hz) - eyeOrigin.z) * aimDir3D.z)
+                local pt = eyeOrigin + (aimDir3D * proj)
+                local rad = math.max(hx, hy) + 10.0
+                if ((pt.x - ap.x)^2 + (pt.y - ap.y)^2) <= (rad * rad) and pt.z >= (ap.z - 12.0) and pt.z <= (ap.z + fullH + 12.0) then
+                    if proj < bestD then
+                        bestD = proj
+                        bestAct = act
+                        local zR = math.max(0.0, math.min(1.0, (pt.z - ap.z) / math.max(1.0, fullH)))
+                        bestZPct = math.floor(zR * 100 + 0.5)
+                        bestZone = (zR >= 0.74) and "HEAD" or ((zR <= 0.36) and "LEGS" or "TORSO/ARM")
+                        bestBoxStr = string.format("Box(%.0f,%.0f)", math.max(hx, hy), hz)
+                    end
+                end
+            end
+        end
+    end
+    if bestAct then
+        local pitchDeg = math.floor(math.deg((camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0) + 0.5)
+        ui.showMessage(string.format("[DEV AIM] %s | Dist=%.0f | Pitch=%d deg | Z%%=%d%% [%s] | %s",
+            tostring(bestAct.recordId or "actor"), bestD, pitchDeg, bestZPct, bestZone, bestBoxStr))
+    end
+end
+
 local function pm_reportDevHit(kind, targetActor, hitPos, segName, distVal, dmgVal, extraTag)
     if not pm_isDevHitCoordsEnabled() then return end
+    if hitPos then
+        pm_sendKineticFX(hitPos, 'shield_skim', false)
+    end
     local hx = hitPos and string.format("%.1f", hitPos.x) or "0.0"
     local hy = hitPos and string.format("%.1f", hitPos.y) or "0.0"
     local hz = hitPos and string.format("%.1f", hitPos.z) or "0.0"
     local zPctStr = ""
     local zoneGuess = ""
+    local boxInfo = ""
     if targetActor and targetActor:isValid() and hitPos then
         local ap = targetActor.position
+        local s = math.max(0.1, targetActor.scale or 1.0)
         local okB, bbox = pcall(function() return targetActor:getBoundingBox() end)
-        local fullH = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and (bbox.halfSize.z * 2.0) or (124.0 * math.max(0.1, targetActor.scale or 1.0))
+        local bhx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
+        local bhy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
+        local bhz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
+        bhx, bhy, bhz = pm_getEquipmentHitboxExpansion(targetActor, bhx, bhy, bhz)
+        local fullH = bhz * 2.0
         local zRatio = math.max(0.0, math.min(1.0, (hitPos.z - ap.z) / math.max(1.0, fullH)))
         zPctStr = string.format(" Z%%=%d%%", math.floor(zRatio * 100 + 0.5))
-        zoneGuess = (zRatio >= 0.74) and "HEAD" or ((zRatio <= 0.36) and "LEGS" or "TORSO/ARM")
+        if zRatio >= 0.74 then
+            zoneGuess = "HEAD"
+        elseif zRatio <= 0.36 then
+            zoneGuess = "LEGS"
+        else
+            local yawT = targetActor.rotation:getYaw()
+            local leftX, leftY = -math.cos(yawT), math.sin(yawT)
+            local leftDot = ((hitPos.x - ap.x) * leftX + (hitPos.y - ap.y) * leftY)
+            local halfW = math.max(4.0, math.max(bhx, bhy))
+            if leftDot >= (halfW * 0.42) then zoneGuess = "LEFTARM"
+            elseif leftDot <= -(halfW * 0.42) then zoneGuess = "RIGHTARM"
+            else zoneGuess = "TORSO" end
+        end
+        boxInfo = string.format(" | Box(%.0f,%.0f)", math.max(bhx, bhy), bhz)
     end
-    local msg = string.format("[DEV %s] XYZ=(%s, %s, %s)%s%s | Seg=%s | Dist=%.0f | Dmg=%d%s",
-        kind, hx, hy, hz, zPctStr, (zoneGuess ~= "" and (" [" .. zoneGuess .. "]") or ""),
+    local pitchDeg = math.floor(math.deg((camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0) + 0.5)
+    local msg = string.format("[DEV %s] XYZ=(%s, %s, %s)%s [%s] | Pitch=%d deg | Seg=%s | Dist=%.0f | Dmg=%d%s%s",
+        kind, hx, hy, hz, zPctStr, zoneGuess, pitchDeg,
         tostring(segName or "MID"), tonumber(distVal or 0), math.floor(tonumber(dmgVal or 0) + 0.5),
-        extraTag and (" | " .. extraTag) or ""
+        extraTag and (" | " .. extraTag) or "", boxInfo
     )
     ui.showMessage(msg)
     print(msg)
 end
-
 local function pm_checkPresetsAndMaintenance(now)
     local f8Down = (input and input.isKeyPressed and input.KEY and input.KEY.F8 and input.isKeyPressed(input.KEY.F8)) or false
     if f8Down and not pm_wasF8Pressed then
@@ -1170,6 +1251,7 @@ local function pm_checkPresetsAndMaintenance(now)
         print('[PM-DEV] Dev Hit Coordinates Mode: ' .. tostring(nextState))
     end
     pm_wasF8Pressed = f8Down
+    pm_updateDevReticleScanner(now)
     pm_updateDrawnWeaponSpeed(now)
     pm_syncBetaFlagsToActors(now)
     pm_updateSlipAndEnemySwings(now)
