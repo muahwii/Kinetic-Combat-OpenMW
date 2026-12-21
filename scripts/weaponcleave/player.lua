@@ -377,49 +377,96 @@ local function getArmorPenPowerMult(wt)
     return strMult * skillMult
 end
 
+local WEAPON_SEGMENT_PROFILES = {
+    [Weapon.TYPE.ShortBladeOneHand] = {
+        hiltMax = 0.22, tipMin = 0.78,
+        hiltDmg = 0.55, hiltFatigue = 14, hiltPush = 24.0, hiltPoise = 16,
+        midDmg  = 1.02, midFatigue  = 2,  midPen   = 0.0,
+        tipDmg  = 1.24, tipFatigue  = 8,  tipPen   = 0.22,
+    },
+    [Weapon.TYPE.LongBladeOneHand] = {
+        hiltMax = 0.26, tipMin = 0.74,
+        hiltDmg = 0.52, hiltFatigue = 18, hiltPush = 30.0, hiltPoise = 20,
+        midDmg  = 1.00, midFatigue  = 4,  midPen   = 0.0,
+        tipDmg  = 1.20, tipFatigue  = 10, tipPen   = 0.16,
+    },
+    [Weapon.TYPE.LongBladeTwoHand] = {
+        hiltMax = 0.28, tipMin = 0.70,
+        hiltDmg = 0.50, hiltFatigue = 24, hiltPush = 40.0, hiltPoise = 28,
+        midDmg  = 0.96, midFatigue  = 6,  midPen   = 0.05,
+        tipDmg  = 1.22, tipFatigue  = 12, tipPen   = 0.18,
+    },
+    [Weapon.TYPE.AxeOneHand] = {
+        hiltMax = 0.32, tipMin = 0.74,
+        hiltDmg = 0.50, hiltFatigue = 18, hiltPush = 30.0, hiltPoise = 22,
+        midDmg  = 0.74, midFatigue  = 10, midPen   = 0.05,
+        tipDmg  = 1.26, tipFatigue  = 12, tipPen   = 0.24,
+    },
+    [Weapon.TYPE.AxeTwoHand] = {
+        hiltMax = 0.35, tipMin = 0.72,
+        hiltDmg = 0.50, hiltFatigue = 24, hiltPush = 42.0, hiltPoise = 30,
+        midDmg  = 0.68, midFatigue  = 14, midPen   = 0.08,
+        tipDmg  = 1.28, tipFatigue  = 14, tipPen   = 0.30,
+    },
+    [Weapon.TYPE.BluntOneHand] = {
+        hiltMax = 0.30, tipMin = 0.72,
+        hiltDmg = 0.52, hiltFatigue = 20, hiltPush = 32.0, hiltPoise = 24,
+        midDmg  = 0.76, midFatigue  = 12, midPen   = 0.10,
+        tipDmg  = 1.24, tipFatigue  = 16, tipPen   = 0.28,
+    },
+    [Weapon.TYPE.BluntTwoClose] = {
+        hiltMax = 0.35, tipMin = 0.70,
+        hiltDmg = 0.50, hiltFatigue = 26, hiltPush = 44.0, hiltPoise = 32,
+        midDmg  = 0.65, midFatigue  = 16, midPen   = 0.12,
+        tipDmg  = 1.28, tipFatigue  = 20, tipPen   = 0.35,
+    },
+    [Weapon.TYPE.BluntTwoWide] = {
+        hiltMax = 0.25, tipMin = 0.75,
+        hiltDmg = 0.55, hiltFatigue = 22, hiltPush = 38.0, hiltPoise = 26,
+        midDmg  = 0.96, midFatigue  = 16, midPen   = 0.05,
+        tipDmg  = 1.16, tipFatigue  = 24, tipPen   = 0.12,
+    },
+    [Weapon.TYPE.SpearTwoWide] = {
+        hiltMax = 0.32, tipMin = 0.78,
+        hiltDmg = 0.50, hiltFatigue = 22, hiltPush = 40.0, hiltPoise = 28,
+        midDmg  = 0.60, midFatigue  = 14, midPen   = 0.05,
+        tipDmg  = 1.30, tipFatigue  = 14, tipPen   = 0.25,
+    },
+}
+
 local function getSweetSpotProfile(weapon, dist, maxRange, isFirstTarget)
     if not getSetting('sweetSpotsEnabled', true) then
-    if pm_isDaggerWeaponPlayer(weapon) and lastChargeDuration >= PM_DAGGER_MIN_HOLD_PLAYER then return 1.15, 0, 0.30 end
-        return 1.0, 0, 0.0
+        if pm_isDaggerWeaponPlayer(weapon) and lastChargeDuration >= PM_DAGGER_MIN_HOLD_PLAYER then
+            return 1.15, 0, 0.30, 'tip', nil
+        end
+        return 1.0, 0, 0.0, 'mid', nil
     end
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
-        return 1.0, 0, 0.0
+        return 1.0, 0, 0.0, 'mid', nil
     end
     local rec = Weapon.record(weapon)
-    if not rec then return 1.0, 0, 0.0 end
+    if not rec then return 1.0, 0, 0.0, 'mid', nil end
 
-    local ratio = dist / math.max(1, maxRange)
-    local scale = math.max(0.0, getSetting('sweetSpotScale', 1.0))
-    local wt = rec.type
-
-    if wt == Weapon.TYPE.SpearTwoWide then
-        if ratio >= 0.68 then
-            return 1.0 + (0.25 * scale), math.floor(10 * scale + 0.5), 0.0
-        elseif ratio < 0.35 then
-            return math.max(0.50, 1.0 - (0.20 * scale)), 0, 0.0
-        end
-    elseif wt == Weapon.TYPE.BluntTwoWide then
-        if ratio >= 0.55 and ratio <= 0.95 then
-            return 1.0 + (0.08 * scale), math.floor(16 * scale + 0.5), 0.0
-        end
-    elseif wt == Weapon.TYPE.BluntTwoClose then
-        if ratio >= 0.60 and ratio <= 0.95 then
-            local bonus = isFirstTarget and 0.25 or 0.10
-            local pen = math.min(0.85, 0.35 * scale * getArmorPenPowerMult(wt))
-            return 1.0 + (bonus * scale), math.floor(14 * scale + 0.5), pen
-        end
-    elseif wt == Weapon.TYPE.AxeTwoHand then
-        if ratio >= 0.60 and ratio <= 0.95 then
-            local pen = math.min(0.85, 0.30 * scale * getArmorPenPowerMult(wt))
-            return 1.0 + (0.20 * scale), 0, pen
-        end
-    elseif wt == Weapon.TYPE.LongBladeTwoHand then
-        if ratio >= 0.45 and ratio <= 0.95 then
-            return 1.0 + (0.15 * scale), 0, 0.0
-        end
+    local prof = WEAPON_SEGMENT_PROFILES[rec.type]
+    if not prof then
+        return 1.0, 0, 0.0, 'mid', nil
     end
 
-    return 1.0, 0, 0.0
+    local ratio = math.max(0.0, math.min(1.0, dist / math.max(1, maxRange)))
+    local scale = math.max(0.0, getSetting('sweetSpotScale', 1.0))
+    local penMult = getArmorPenPowerMult(rec.type)
+
+    if ratio <= prof.hiltMax then
+        return prof.hiltDmg, math.floor(prof.hiltFatigue * scale + 0.5), 0.0, 'hilt', prof
+    elseif ratio >= prof.tipMin then
+        local bonus = (prof.tipDmg - 1.0) * (isFirstTarget and 1.0 or 0.55)
+        local pen = math.min(0.85, prof.tipPen * scale * penMult)
+        return 1.0 + (bonus * scale), math.floor(prof.tipFatigue * scale + 0.5), pen, 'tip', prof
+    else
+        local midAdj = 1.0 + ((prof.midDmg - 1.0) * scale)
+        local pen = math.min(0.85, prof.midPen * scale * penMult)
+        return math.max(0.45, midAdj), math.floor(prof.midFatigue * scale + 0.5), pen, 'mid', prof
+    end
 end
 
 local function getEffectiveDecay(weapon)
