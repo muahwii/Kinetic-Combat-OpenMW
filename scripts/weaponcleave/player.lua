@@ -1,3 +1,4 @@
+local ui = require('openmw.ui')
 local onShieldBlocked
 local consumeRiposteMult
 local I = require('openmw.interfaces')
