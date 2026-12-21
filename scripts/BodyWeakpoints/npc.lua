@@ -914,16 +914,21 @@ local function pm_updateSquadTactics()
                 end
             end)
         end
-        if pDist < 280 then
-            pm_isRetreating = true
-        elseif pDist > 380 then
+        if pm_healerHasSpell then
+            if pDist < 280 then
+                pm_isRetreating = true
+            elseif pDist > 380 then
+                pm_isRetreating = false
+                pm_retreatYaw = nil
+            end
+            if pm_isRetreating then
+                pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
+            elseif pDist > 520 then
+                pm_squadMove = 1
+            end
+        else
             pm_isRetreating = false
             pm_retreatYaw = nil
-        end
-        if pm_isRetreating then
-            pm_retreatYaw = math.atan2(sp.x - pp.x, sp.y - pp.y)
-        elseif pDist > 520 then
-            pm_squadMove = 1
         end
         local desiredSide = leftCrowded and 1 or (rightCrowded and -1 or 0)
         if desiredSide ~= pm_strafeDir and pm_strafeHoldTimer <= 0 then
@@ -950,10 +955,12 @@ local function pm_updateSquadTactics()
             pm_isRecoveringMana = true
         elseif pm_isRecoveringMana and magPct >= 0.45 and mag.current >= 30 then
             pm_isRecoveringMana = false
+            pm_isBacklineHealer = false
         end
 
         if pm_isRecoveringMana then
             pm_isBacklineHealer = true
+            pm_isBacklineCaster = false
             pcall(types.Actor.setStance, self, types.Actor.STANCE.Spell)
             if pDist < 320 then
                 pm_isRetreating = true
@@ -974,6 +981,7 @@ local function pm_updateSquadTactics()
         else
             local validSpell = pm_findCastableOffensiveSpell(mag and mag.current or 0)
             if validSpell then
+                pm_isBacklineHealer = false
                 pm_isBacklineCaster = true
                 pcall(types.Actor.setSelectedSpell, self, validSpell)
                 if types.Actor.getStance(self) ~= types.Actor.STANCE.Spell then
