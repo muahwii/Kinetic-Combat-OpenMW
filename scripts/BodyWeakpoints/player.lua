@@ -979,6 +979,7 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
             attack.attacker:sendEvent('WeaponCleave_Parried', { fatigueDrain = 28 })
         end
         self:sendEvent('WeaponCleave_GrantRiposte', { duration = 1.6 })
+        pm_awardShieldBlockXP(1.0)
         local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 12.0), math.cos(yaw) * (shBox.plateRadius + 12.0), 96)
         core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'clash', sparks = true, hitstop = true })
         pcall(ambient.playSound, 'Heavy Armor Hit', { volume = 0.95, pitch = 1.28 })
@@ -1052,7 +1053,9 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
         attack.damage.fatigue = 0
     end
 
-    if not pm_shieldRaiseActive then
+    if pm_shieldRaiseActive then
+        pm_awardShieldBlockXP(1.0)
+    else
         pcall(animation.cancel, self, 'shield')
     end
     local blockZ = (zone == 'head') and 118 or ((zone == 'legs') and 42 or 88)
@@ -1068,9 +1071,45 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     end
     return true
 end
+local function pm_awardShieldBlockXP(mult)
+    if I and I.SkillProgression and I.SkillProgression.skillUsed then
+        local useType = (I.SkillProgression.SKILL_USE_TYPES and I.SkillProgression.SKILL_USE_TYPES.Block_Success) or 0
+        -- Vanilla Morrowind Block_Success skillGain is 2.5; 0.95 scale = 2.375 (5% slower than vanilla)
+        local gain = 2.375 * (mult or 1.0)
+        pcall(I.SkillProgression.skillUsed, 'block', { skillGain = gain, useType = useType })
+    end
+end
+
+local function pm_restoreVanillaBlockedDamage(attack)
+    if not attack or not attack.attacker or not attack.attacker:isValid() then return end
+    if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic then return end
+    local estDmg = 10
+    if attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
+        local wRec = types.Weapon.record(attack.weapon)
+        if wRec then
+            local cAvg = ((wRec.chopMinDamage or 4) + (wRec.chopMaxDamage or 8)) * 0.5
+            local sAvg = ((wRec.slashMinDamage or 4) + (wRec.slashMaxDamage or 8)) * 0.5
+            local tAvg = ((wRec.thrustMinDamage or 4) + (wRec.thrustMaxDamage or 8)) * 0.5
+            estDmg = math.max(5, math.floor(math.max(cAvg, sAvg, tAvg) + 0.5))
+        end
+    elseif types.Creature.objectIsInstance(attack.attacker) then
+        local cRec = types.Creature.record(attack.attacker)
+        if cRec and cRec.attack then
+            estDmg = math.max(6, math.floor(((cRec.attack[1] or 6) + (cRec.attack[2] or 12)) * 0.5))
+        end
+    end
+    if not attack.damage then attack.damage = {} end
+    attack.damage.health = estDmg
+    attack.damage.fatigue = math.max(attack.damage.fatigue or 0, 6)
+end
+
 local function onHit(attack)
     if not attack or attack.successful == false then return end
     if not getOpt(secGeneral, 'masterModEnabled', true) then return end
+    if pm_playerHasShield() and ((not attack.damage) or (attack.damage.health or 0) <= 0) then
+        pm_restoreVanillaBlockedDamage(attack)
+        if not pm_shieldRaiseActive then pcall(animation.cancel, self, 'shield') end
+    end
     if not attack.isWeaponCleave and attack.damage and attack.damage.health and attack.damage.health > 0 then bw_nativeRumble(math.min(1.0, 0.20 + attack.damage.health/60.0), math.min(1.0, 0.30 + attack.damage.health/50.0), 95) end
     if attack and attack.isWeaponCleave then return end
     if pm_arrowDeflect.tryDeflect(attack, bw_showMessage, bw_nativeRumble) then return end
