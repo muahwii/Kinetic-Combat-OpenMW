@@ -900,7 +900,7 @@ local function pm_checkPresetsAndMaintenance(now)
 end
 
 local function pm_processSwingHits(hits, currYaw, prevYaw)
-    local maxExtraHits = pm_isOneHandCleaveWeapon(activeSwing.weapon) and 1 or getSetting('maxExtraHits', 4)
+    local maxExtraHits = pm_isDaggerWeaponPlayer(activeSwing.weapon) and 0 or (pm_isOneHandCleaveWeapon(activeSwing.weapon) and 1 or getSetting('maxExtraHits', 4))
     local decay = activeSwing.decayRate or getSetting('damageDecay', 0.65)
     local nonLethal = getSetting('nonLethalSecondary', true)
 
@@ -926,7 +926,7 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             activeSwing.currentDamage = activeSwing.currentDamage * stepDecay
         end
 
-        local sweetMult, fatigueBonus, armorPen = getSweetSpotProfile(
+        local sweetMult, fatigueBonus, armorPen, hitSegment, segProf = getSweetSpotProfile(
             activeSwing.weapon,
             entry.dist or activeSwing.maxRange,
             activeSwing.maxRange,
@@ -986,19 +986,18 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             end
         end
 
-        -- 2. Point-Blank Handle Strike & Shove on long weapons
+        -- 2. Per-Weapon 3-Segment Physical Hitbox: Hilt/Grip Shove vs. Shaft/Mid-Blade vs. Tip/Head
         local isHandleHit = false
-        if isFirstTargetOfSwing and getBeta('enableHandleStrikes', true) and pm_isLongTwoHander(activeSwing.weapon) and (entry.dist or 999) < getBeta('handleCutoffUnits', 48) then
+        if isFirstTargetOfSwing and getBeta('enableHandleStrikes', true) and hitSegment == 'hilt' and segProf then
             isHandleHit = true
             singleTargetDrag = true
-            sweetMult = 0.50
-            fatigueBonus = fatigueBonus + 24
             local impactPos = entry.actor.position + util.vector3(0, 0, 88)
             pm_sendKineticFX(impactPos, 'handle_thud', false)
-            entry.actor:sendEvent('PM_HandleShove', { attacker = self, pushDist = 40.0, poiseDamage = 28 })
-        elseif isFirstTargetOfSwing and pm_isLongTwoHander(activeSwing.weapon) and (entry.dist or 999) < (activeSwing.maxRange * 0.68) then
-            -- Dark & Darker mid-shaft sour-spot (between handle shove and outer blade sweet-spot)
-            sweetMult = sweetMult * 0.78
+            entry.actor:sendEvent('PM_HandleShove', {
+                attacker = self,
+                pushDist = segProf.hiltPush or 32.0,
+                poiseDamage = segProf.hiltPoise or 22,
+            })
         end
 
         -- 3. Momentum Chain & 1H Sidestep Slip-Counter bonuses
@@ -1172,12 +1171,12 @@ local function onUpdate(dt)
         lastChargeDuration = now - windupStart
         local isGeneratedGripRecord = weapon and weapon:isValid() and (string.find(tostring(weapon.recordId or ""), "^Generated:") ~= nil)
         if not isGeneratedGripRecord then
-            local is1H = pm_isOneHandCleaveWeapon(weapon)
-            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * (is1H and 1.35 or 1.0) * (pm_fatigueSprintLocked and 1.15 or 1.0)
+            local is1H = pm_isOneHandCleaveWeapon(weapon) or pm_isDaggerWeaponPlayer(weapon)
+            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * (is1H and 1.25 or 1.0) * (pm_fatigueSprintLocked and 1.15 or 1.0)
             local staffChargeOk = (not isStaffWeapon(weapon)) or (lastChargeDuration >= 1.0)
             if staffChargeOk and getSetting('allowWhiffDrag', true) and (now - lastSwingStartTime) >= cooldown then
                 local charge = math.min(1.0, math.max(0.35, (now - windupStart) / (0.65 * getHeavyWeaponSwingMult(weapon))))
-                local graceDelay = is1H and 0.14 or 0.0
+                local graceDelay = is1H and 0.13 or 0.0
                 pendingRelease = {
                     activateAt = now + graceDelay,
                     expires = now + graceDelay + 0.12,
@@ -1191,7 +1190,7 @@ local function onUpdate(dt)
     if pendingRelease and not held then
         if now > pendingRelease.expires or activeSwing then
             pendingRelease = nil
-        elseif now >= (pendingRelease.activateAt or 0) and (pm_isOneHandCleaveWeapon(weapon) or isSingleTargetDragWeapon(weapon) or (not pm_isDaggerWeaponPlayer(weapon) and isTwoHandAnimPlaying())) then
+        elseif now >= (pendingRelease.activateAt or 0) and (pm_isOneHandCleaveWeapon(weapon) or pm_isDaggerWeaponPlayer(weapon) or isSingleTargetDragWeapon(weapon) or isTwoHandAnimPlaying()) then
             local baseDmg = getWhiffBaseDamage(weapon, pendingRelease.charge)
 
             local sincePrevEnd = now - (pm_lastSwingEndTime or -10)
@@ -1223,7 +1222,7 @@ local function onUpdate(dt)
         activeSwing.blocked = true
     end
 
-    local maxExtraHits = pm_isOneHandCleaveWeapon(activeSwing.weapon) and 1 or getSetting('maxExtraHits', 4)
+    local maxExtraHits = pm_isDaggerWeaponPlayer(activeSwing.weapon) and 0 or (pm_isOneHandCleaveWeapon(activeSwing.weapon) and 1 or getSetting('maxExtraHits', 4))
     if (activeSwing.weapon and not activeSwing.weapon:isValid())
        or now >= activeSwing.endTime
        or activeSwing.blocked
