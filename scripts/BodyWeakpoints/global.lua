@@ -1,3 +1,4 @@
+local pm_shieldDummyRecordId = nil
 local types = require('openmw.types')
 local util = require('openmw.util')
 local world = require('openmw.world')
@@ -120,9 +121,55 @@ return {
         end,
         BodyWeakpoints_RequestBurden = onLegBurden,
         BodyWeakpoints_RequestHeadWeakness = onHeadWeakness,
-        PM_ShieldRaiseVFX = function(data)
-            if data and data.model and data.pos and world.vfx and world.vfx.spawn then
-                pcall(world.vfx.spawn, data.model, data.pos, { scale = 1.0 })
+        PM_SetUnarmedShieldDummy = function(data)
+            local target = data and data.target
+            if not target or not target:isValid() then return end
+            local inv = types.Actor.inventory(target)
+            if not inv then return end
+            if data.enable then
+                if not pm_shieldDummyRecordId and world.createRecord and types.Weapon and types.Weapon.createRecordDraft then
+                    local okR, rec = pcall(function()
+                        return world.createRecord(types.Weapon.createRecordDraft({
+                            name = 'Guard',
+                            type = types.Weapon.TYPE.ShortBladeOneHand,
+                            model = '',
+                            weight = 0.0,
+                            value = 0,
+                            health = 100,
+                            speed = 1.0,
+                            reach = 0.01,
+                        }))
+                    end)
+                    if okR and rec and rec.id then pm_shieldDummyRecordId = rec.id end
+                end
+                if pm_shieldDummyRecordId then
+                    local eq = types.Actor.getEquipment(target)
+                    if not eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] then
+                        local item = inv:find(pm_shieldDummyRecordId)
+                        if not item then
+                            local okC, created = pcall(world.createObject, pm_shieldDummyRecordId, 1)
+                            if okC and created then
+                                created:moveInto(inv)
+                                item = created
+                            end
+                        end
+                        if item and item:isValid() then
+                            eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] = item
+                            pcall(types.Actor.setEquipment, target, eq)
+                        end
+                    end
+                end
+            else
+                if pm_shieldDummyRecordId then
+                    local eq = types.Actor.getEquipment(target)
+                    local curR = eq[types.Actor.EQUIPMENT_SLOT.CarriedRight]
+                    if curR and curR:isValid() and curR.recordId == pm_shieldDummyRecordId then
+                        eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] = nil
+                        pcall(types.Actor.setEquipment, target, eq)
+                    end
+                    local item = inv:find(pm_shieldDummyRecordId)
+                    if item and item:isValid() then pcall(function() item:remove() end) end
+                end
             end
         end,
     }

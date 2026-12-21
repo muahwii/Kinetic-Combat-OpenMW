@@ -769,7 +769,7 @@ local function pm_applyFootworkExposure(attack)
 end
 local pm_shieldRaiseActive = false
 local pm_shieldRaiseTimer = 0.0
-local pm_shieldVfxCooldown = 0.0
+local pm_unarmedDummyActive = false
 local pm_wasShieldRaisePressed = false
 
 pcall(function()
@@ -822,22 +822,10 @@ local function pm_updateOblivionShieldRaise(dt)
             if pm_shieldRaiseTimer >= 0.12 then
                 pcall(animation.setSpeed, self, 'shield', 0.0)
             end
-            pm_shieldVfxCooldown = pm_shieldVfxCooldown - math.max(0, dt or 0)
             local rightEq = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
-            if (not rightEq) and pm_shieldVfxCooldown <= 0 then
-                pm_shieldVfxCooldown = 0.06
-                local pSh = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
-                if pSh and pSh:isValid() and types.Armor.objectIsInstance(pSh) then
-                    local shRec = types.Armor.record(pSh)
-                    if shRec and shRec.model and shRec.model ~= '' then
-                        local yaw = self.rotation:getYaw()
-                        local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
-                        local fwdX, fwdY = math.sin(yaw), math.cos(yaw)
-                        local rightX, rightY = math.cos(yaw), -math.sin(yaw)
-                        local guardPos = self.position + util.vector3((fwdX * 30.0) - (rightX * 14.0), (fwdY * 30.0) - (rightY * 14.0), 96.0 - (pitch * 26.0))
-                        core.sendGlobalEvent('PM_ShieldRaiseVFX', { model = shRec.model, pos = guardPos })
-                    end
-                end
+            if (not rightEq) and not pm_unarmedDummyActive then
+                pm_unarmedDummyActive = true
+                core.sendGlobalEvent('PM_SetUnarmedShieldDummy', { target = self.object, enable = true })
             end
         end
     else
@@ -845,6 +833,10 @@ local function pm_updateOblivionShieldRaise(dt)
             pm_shieldRaiseActive = false
             pm_shieldRaiseTimer = 0.0
             pcall(animation.cancel, self, 'shield')
+        end
+        if pm_unarmedDummyActive then
+            pm_unarmedDummyActive = false
+            core.sendGlobalEvent('PM_SetUnarmedShieldDummy', { target = self.object, enable = false })
         end
     end
     pm_wasShieldRaisePressed = wantRaise
