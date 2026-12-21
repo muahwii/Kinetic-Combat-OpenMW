@@ -840,7 +840,8 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     local fat = types.Actor.stats.dynamic.fatigue(self)
     local fatRatio = (fat and fat.base and fat.base > 0) and math.max(0.25, math.min(1.0, fat.current / fat.base)) or 1.0
     local shAR = shRec.baseArmor or 15
-    local blockChance = isRanged and 100.0 or math.max(25.0, math.min(92.0, (25.0 + (blkSkill * 0.65) + (shAR * 0.10)) * (0.65 + 0.35 * fatRatio)))
+    local rawChance = (blkSkill >= 70) and 90.0 or math.min(90.0, (30.0 + (blkSkill * 0.85) + (shAR * 0.10)) * (0.70 + 0.30 * fatRatio))
+    local blockChance = math.max(25.0, math.min(90.0, rawChance))
     if (math.random() * 100.0) > blockChance then
         return false
     end
