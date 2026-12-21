@@ -710,7 +710,6 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
         addHoriz = addHoriz + ((pWt >= 8) and (0.7 * pCount) or (0.35 * pCount))
     end
 
-    hz = hz * 0.86
     local helm = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.Helmet)
     if helm and helm:isValid() and Armor.objectIsInstance(helm) then
         local hRec = Armor.record(helm)
@@ -833,10 +832,10 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local toActorZ = (actPos.z + math.max(18.0, hz)) - eyeOrigin.z
 
     local zPad = (atkType == 'chop') and 8.0 or ((atkType == 'thrust') and 3.0 or 5.0)
-    local bladePlaneRadius = isCleaveTarget and (bodyRadius + 18.0)
-        or ((atkType == 'thrust') and (bodyRadius + 3.5)
-        or ((atkType == 'chop') and (bodyRadius + 8.0)
-        or (bodyRadius + 15.0)))
+    local bladePlaneRadius = isCleaveTarget and (bodyRadius + 14.0)
+        or ((atkType == 'thrust') and (bodyRadius + 2.0)
+        or ((atkType == 'chop') and (bodyRadius + 5.0)
+        or (bodyRadius + 10.0)))
 
     local bestPerp, bestExactHit, bestClampedZ = 99999, nil, nil
     for _, ang in ipairs(fanAngles) do
@@ -1170,8 +1169,6 @@ local function pm_drawTarget3DBoxAndZones(targetAct, bHx, bHy, bHz, announce)
     if not targetAct or not targetAct:isValid() then return end
     local ap = targetAct.position
     local fullH = bHz * 2.0
-    bHx = math.min(bHx, 24.0)
-    bHy = math.min(bHy, 24.0)
     for _, sx in ipairs({ -bHx, bHx }) do
         for _, sy in ipairs({ -bHy, bHy }) do
             for _, sz in ipairs({ 0.0, fullH }) do
