@@ -2,7 +2,7 @@ local ui = require('openmw.ui')
 local onShieldBlocked
 local consumeRiposteMult
 local I = require('openmw.interfaces')
-local function pm_getNativeFlickMult() if I.OpenMWNative and I.OpenMWNative.getMouseVelocity then local v=I.OpenMWNative.getMouseVelocity(); local spd=(v and v.peakSpeed) or 0; if spd > 900 then local mult = 1.0 + math.min(0.20, (spd - 900) / 13000.0); if I.OpenMWNative.setOverlayBanner then I.OpenMWNative.setOverlayBanner(string.format("KINETIC FLICK! %.0f px/s (+%.0f%% DMG)", spd, (mult-1)*100), 1400) end; return mult end end return 1.0 end
+local function pm_getNativeFlickMult() if I.OpenMWNative and I.OpenMWNative.getMouseVelocity then local v=I.OpenMWNative.getMouseVelocity(); local spd=(v and v.peakSpeed) or 0; if spd > 900 then local mult = 1.0 + math.min(0.20, (spd - 900) / 13000.0); if genSettings:get('showMessages') == true and I.OpenMWNative.setOverlayBanner then I.OpenMWNative.setOverlayBanner(string.format("KINETIC FLICK! %.0f px/s (+%.0f%% DMG)", spd, (mult-1)*100), 1400) end; return mult end end return 1.0 end
 local function pm_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end
 local pm_physSeq = 0
 local function pm_nativeShockwave(yaw, speed, zVel)
@@ -576,7 +576,7 @@ local function pm_triggerHandSting(weapon, isWallHit)
         pm_stingTimer = 0.24; pm_stingDuration = 0.24
         pm_stingPitch = -0.055 * shockMag
         pm_stingRoll  = ((math.random() < 0.5) and -1 or 1) * 0.045 * shockMag
-        if I.OpenMWNative and I.OpenMWNative.setOverlayBanner then
+        if genSettings:get('showMessages') == true and I.OpenMWNative and I.OpenMWNative.setOverlayBanner then
             I.OpenMWNative.setOverlayBanner("IMPACT SHOCK! Blade jarred on stone", 950)
         end
     else
@@ -1028,13 +1028,13 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             if wonClash then
                 riposteExpiresAt = nowClash + 1.25
                 if getBeta('enableMomentumPoise', true) then pm_momentumStacks = math.min(4, pm_momentumStacks + 1) end
-                if genSettings:get('showMessages') ~= false then
+                if genSettings:get('showMessages') == true then
                     ui.showMessage('Blade Clash! Cut Through & Riposte Ready!')
                 end
                 -- Cut straight through on a won clash so sword sweeps still cleave crowds
                 activeSwing.currentDamage = (activeSwing.currentDamage or 10) * 0.68
             else
-                if genSettings:get('showMessages') ~= false then
+                if genSettings:get('showMessages') == true then
                     ui.showMessage('Blade Clash! Deflected!')
                 end
                 pm_stingTimer = 0.14; pm_stingDuration = 0.14; pm_stingPitch = -0.025; pm_stingRoll = 0.015
@@ -1366,7 +1366,7 @@ local function onUpdate(dt)
         local fat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(self)
         if fat then fat.current = math.max(0, fat.current - 6) end
         pcall(core.sound.playSound3d, 'Item Weapon Longblade Up', self, { volume = 0.70, pitch = 1.18 })
-        if I.OpenMWNative and I.OpenMWNative.setOverlayBanner then
+        if genSettings:get('showMessages') == true and I.OpenMWNative and I.OpenMWNative.setOverlayBanner then
             I.OpenMWNative.setOverlayBanner("SWING FEINTED!", 900)
         end
         return

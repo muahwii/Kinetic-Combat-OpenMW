@@ -41,7 +41,7 @@ local function getOpt(section, key, fallback)
 end
 
 local function bw_showMessage(msg)
-    if getOpt(secGeneral, 'showMessages', true) then
+    if getOpt(secGeneral, 'showMessages', false) then
         ui.showMessage(msg)
     end
 end
@@ -110,7 +110,7 @@ local weakpointTimestamps = {}
 local lastWeakpointRealTime = -999
 
 local function announceLoaded()
-    bw_showMessage('BodyWeakpoints loaded.')
+    ui.showMessage('BodyWeakpoints loaded.')
     print('[BodyWeakpoints] Mod loaded successfully.')
 end
 
