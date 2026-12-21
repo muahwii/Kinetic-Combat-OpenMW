@@ -673,6 +673,65 @@ local function pm_isSolidObstacle(hitObj)
     return false
 end
 
+local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
+    if not actor or not actor:isValid() or not types.NPC.objectIsInstance(actor) then
+        return hx, hy, hz
+    end
+    local addHoriz = 0.0
+    local addHz = 0.0
+
+    local cuirass = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.Cuirass)
+    if cuirass and cuirass:isValid() and Armor.objectIsInstance(cuirass) then
+        local cRec = Armor.record(cuirass)
+        local cWt = (cRec and cRec.weight) or 0
+        local cAr = (cRec and cRec.baseArmor) or 0
+        if cWt >= 24 or cAr >= 45 then addHoriz = addHoriz + 3.2
+        elseif cWt >= 12 or cAr >= 25 then addHoriz = addHoriz + 1.8
+        else addHoriz = addHoriz + 0.6 end
+    end
+
+    local lPauld = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.LeftPauldron)
+    local rPauld = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.RightPauldron)
+    local pCount = ((lPauld and lPauld:isValid()) and 1 or 0) + ((rPauld and rPauld:isValid()) and 1 or 0)
+    if pCount > 0 then
+        local sampleP = (lPauld and lPauld:isValid()) and lPauld or rPauld
+        local pRec = Armor.objectIsInstance(sampleP) and Armor.record(sampleP) or nil
+        local pWt = (pRec and pRec.weight) or 0
+        addHoriz = addHoriz + ((pWt >= 8) and (1.2 * pCount) or (0.6 * pCount))
+    end
+
+    local helm = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.Helmet)
+    if helm and helm:isValid() and Armor.objectIsInstance(helm) then
+        local hRec = Armor.record(helm)
+        local hWt = (hRec and hRec.weight) or 0
+        addHz = addHz + ((hWt >= 4.0) and 3.5 or 2.0)
+    end
+
+    local shield = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.CarriedLeft)
+    if shield and shield:isValid() and Armor.objectIsInstance(shield) then
+        local sRec = Armor.record(shield)
+        if sRec and sRec.type == Armor.TYPE.Shield then
+            local sId = string.lower(tostring(shield.recordId or ''))
+            local sWt = sRec.weight or 10.0
+            local shZ = 28.0
+            if shield.getBoundingBox then
+                local okSb, sBox = pcall(function() return shield:getBoundingBox() end)
+                if okSb and sBox and sBox.halfSize and sBox.halfSize.z > 2.0 then
+                    shZ = sBox.halfSize.z
+                end
+            end
+            local isTower = (string.find(sId, 'tower', 1, true) ~= nil) or (shZ >= 36.0) or (sWt >= 16.0)
+            local isBuckler = (not isTower) and ((string.find(sId, 'buckler', 1, true) ~= nil) or (sWt <= 6.0))
+            local drawnMult = (Actor.getStance(actor) == Actor.STANCE.Weapon) and 1.0 or 0.45
+            local shAdd = (isTower and 6.5 or (isBuckler and 2.0 or 4.0)) * drawnMult
+            addHoriz = addHoriz + shAdd
+            if isTower and drawnMult > 0.8 then addHz = addHz + 2.5 end
+        end
+    end
+
+    return hx + addHoriz, hy + addHoriz, hz + addHz
+end
+
 local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     if not types.NPC.objectIsInstance(actor) and not types.Creature.objectIsInstance(actor) then
         return nil
@@ -701,6 +760,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
         hx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
         hy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
         hz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
+        hx, hy, hz = pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
         if activeSwing then
             activeSwing.bboxCache = activeSwing.bboxCache or {}
             activeSwing.bboxCache[actor.id] = { hx, hy, hz }
@@ -1249,6 +1309,9 @@ local function pm_evalProjectileSegment3D(actor, segA, segB, projRadius)
             height = math.max(48.0, math.min(220.0, (box.halfSize.z or 62.0) * 2.0))
         end
     end
+    local hzProj = height * 0.5
+    hx, hy, hzProj = pm_getEquipmentHitboxExpansion(actor, hx, hy, hzProj)
+    height = hzProj * 2.0
     local actorR = math.max(hx, hy) + projRadius
     local abx, aby, abz = segB.x - segA.x, segB.y - segA.y, segB.z - segA.z
     local abLen2 = abx * abx + aby * aby + abz * abz
