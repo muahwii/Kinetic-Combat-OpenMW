@@ -695,9 +695,9 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
         local cRec = Armor.record(cuirass)
         local cWt = (cRec and cRec.weight) or 0
         local cAr = (cRec and cRec.baseArmor) or 0
-        if cWt >= 24 or cAr >= 45 then addHoriz = addHoriz + 3.2
-        elseif cWt >= 12 or cAr >= 25 then addHoriz = addHoriz + 1.8
-        else addHoriz = addHoriz + 0.6 end
+        if cWt >= 24 or cAr >= 45 then addHoriz = addHoriz + 1.6
+        elseif cWt >= 12 or cAr >= 25 then addHoriz = addHoriz + 0.9
+        else addHoriz = addHoriz + 0.3 end
     end
 
     local lPauld = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.LeftPauldron)
@@ -707,7 +707,7 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
         local sampleP = (lPauld and lPauld:isValid()) and lPauld or rPauld
         local pRec = Armor.objectIsInstance(sampleP) and Armor.record(sampleP) or nil
         local pWt = (pRec and pRec.weight) or 0
-        addHoriz = addHoriz + ((pWt >= 8) and (1.2 * pCount) or (0.6 * pCount))
+        addHoriz = addHoriz + ((pWt >= 8) and (0.7 * pCount) or (0.35 * pCount))
     end
 
     local helm = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.Helmet)
@@ -733,7 +733,7 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
             local isTower = (string.find(sId, 'tower', 1, true) ~= nil) or (shZ >= 36.0) or (sWt >= 16.0)
             local isBuckler = (not isTower) and ((string.find(sId, 'buckler', 1, true) ~= nil) or (sWt <= 6.0))
             local drawnMult = (Actor.getStance(actor) == Actor.STANCE.Weapon) and 1.0 or 0.45
-            local shAdd = (isTower and 6.5 or (isBuckler and 2.0 or 4.0)) * drawnMult
+            local shAdd = (isTower and 3.5 or (isBuckler and 1.2 or 2.2)) * drawnMult
             addHoriz = addHoriz + shAdd
             if isTower and drawnMult > 0.8 then addHz = addHz + 2.5 end
         end
@@ -832,10 +832,10 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local toActorZ = (actPos.z + math.max(18.0, hz)) - eyeOrigin.z
 
     local zPad = (atkType == 'chop') and 26.0 or ((atkType == 'thrust') and 10.0 or 16.0)
-    local bladePlaneRadius = isCleaveTarget and (bodyRadius + 25.0)
-        or ((atkType == 'thrust') and (bodyRadius + 6.0)
-        or ((atkType == 'chop') and (bodyRadius + 11.0)
-        or (bodyRadius + 23.0)))
+    local bladePlaneRadius = isCleaveTarget and (bodyRadius + 18.0)
+        or ((atkType == 'thrust') and (bodyRadius + 3.5)
+        or ((atkType == 'chop') and (bodyRadius + 8.0)
+        or (bodyRadius + 15.0)))
 
     local bestPerp, bestExactHit, bestClampedZ = 99999, nil, nil
     for _, ang in ipairs(fanAngles) do
@@ -1169,6 +1169,8 @@ local function pm_drawTarget3DBoxAndZones(targetAct, bHx, bHy, bHz, announce)
     if not targetAct or not targetAct:isValid() then return end
     local ap = targetAct.position
     local fullH = bHz * 2.0
+    bHx = math.min(bHx, 24.0)
+    bHy = math.min(bHy, 24.0)
     for _, sx in ipairs({ -bHx, bHx }) do
         for _, sy in ipairs({ -bHy, bHy }) do
             for _, sz in ipairs({ 0.0, fullH }) do
@@ -1214,7 +1216,7 @@ local function pm_updateDevReticleScanner(now)
                 local fullH = hz * 2.0
                 local proj = math.max(0.0, tx * aimDir3D.x + ty * aimDir3D.y + ((ap.z + hz) - eyeOrigin.z) * aimDir3D.z)
                 local pt = eyeOrigin + (aimDir3D * proj)
-                local rad = math.max(hx, hy) + 12.0
+                local rad = math.max(hx, hy) + 3.0
                 if ((pt.x - ap.x)^2 + (pt.y - ap.y)^2) <= (rad * rad) and pt.z >= (ap.z - 12.0) and pt.z <= (ap.z + fullH + 12.0) then
                     if proj < bestD then
                         bestD, bestAct, bHx, bHy, bHz = proj, act, hx, hy, hz
