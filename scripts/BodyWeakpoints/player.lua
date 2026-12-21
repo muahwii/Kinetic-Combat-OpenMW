@@ -789,9 +789,6 @@ local function pm_updateOblivionShieldRaise(dt)
     local wantRaise = hasShield and inWeapon and (not isAttacking) and pm_isShieldRaisePressed()
 
     if wantRaise then
-        if not pm_wasShieldRaisePressed then
-            pm_lastParryTrigger = core.getSimulationTime()
-        end
         if not pm_shieldRaiseActive then
             pm_shieldRaiseActive = true
             pm_shieldRaiseTimer = 0.0
@@ -869,14 +866,12 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     -- Vertical pitch matching: look up (pitch <= -0.15) for headshots, look down (pitch >= 0.15) for legs
     local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
     local aimedMatch = false
-    local edgeThresh = pm_shieldRaiseActive and math.max(0.05, shBox.edgePitchThresh - 0.06) or shBox.edgePitchThresh
-    local lvlMax = pm_shieldRaiseActive and (shBox.levelPitchMax + 0.08) or shBox.levelPitchMax
     if zone == 'head' then
-        aimedMatch = (pitch <= -edgeThresh)
+        aimedMatch = (pitch <= -shBox.edgePitchThresh)
     elseif zone == 'legs' then
-        aimedMatch = (pitch >= edgeThresh)
+        aimedMatch = (pitch >= shBox.edgePitchThresh)
     else
-        aimedMatch = (pitch >= -lvlMax and pitch <= lvlMax)
+        aimedMatch = (pitch >= -shBox.levelPitchMax and pitch <= shBox.levelPitchMax)
     end
     if not aimedMatch then return false end
 
