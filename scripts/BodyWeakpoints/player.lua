@@ -115,9 +115,39 @@ local function announceLoaded()
 end
 
 local blindTex = nil
-local function setBlindOverlay(active)
-    local alpha = active and getOpt(secDebuffs, 'headBlindAlpha', 0.45) or 0
+local pm_partialBlindActive = false
+local pm_partialBlindFloorHp = nil
+local pm_lastGameTimeHours = nil
+local pm_headTraumaAccum = 0
+local pm_headTraumaDecayTime = 0
+local pm_concussionImmuneUntil = 0
+
+local function pm_getEffectiveBlindAlpha(isAcute)
+    if isAcute then return 1.0 end
+    if pm_partialBlindActive then return 0.40 end
+    return 0
+end
+
+local pm_lastBlindAlpha = -1
+
+local function setBlindOverlay(active, forceHide)
+    local alpha = 0
+    if not forceHide then
+        if active then
+            alpha = pm_getEffectiveBlindAlpha(true)
+        elseif pm_partialBlindActive then
+            active = true
+            alpha = 0.40
+        end
+    else
+        active = false
+    end
+
     if active and alpha and alpha > 0 then
+        if blindOverlay and math.abs((pm_lastBlindAlpha or -1) - alpha) < 0.001 then
+            return
+        end
+        pm_lastBlindAlpha = alpha
         pcall(function()
             if not blindTex then
                 blindTex = ui.texture({ path = 'white' })
@@ -139,7 +169,8 @@ local function setBlindOverlay(active)
                 blindOverlay:update()
             end
         end)
-    elseif blindOverlay then
+    elseif blindOverlay and pm_lastBlindAlpha ~= 0 then
+        pm_lastBlindAlpha = 0
         pcall(function()
             blindOverlay.layout.props.visible = false
             blindOverlay:update()
@@ -232,10 +263,56 @@ local function recordWeakpointProc()
     table.insert(weakpointTimestamps, now)
 end
 
+local function pm_rollHeadConcussion(rawDamage)
+    local now = core.getSimulationTime()
+    if now < (pm_concussionImmuneUntil or 0) then
+        return false
+    end
+    if now > pm_headTraumaDecayTime then
+        pm_headTraumaAccum = 0
+    end
+    local baseChance = getOpt(secProcs, 'headProcChance', 10)
+    local maxHp = 100
+    local hpStat = types.Actor.stats and types.Actor.stats.dynamic and types.Actor.stats.dynamic.health(self)
+    if hpStat and hpStat.base and hpStat.base > 0 then maxHp = hpStat.base end
+
+    local dmg = math.max(0, rawDamage or 0)
+    pm_headTraumaAccum = pm_headTraumaAccum + dmg
+    pm_headTraumaDecayTime = now + 5.0
+
+    local headAR = (getZoneEffectiveAR and getZoneEffectiveAR('head')) or 0
+    local helmDmgBonus = headAR * 0.25
+    local helmTraumaBonus = headAR * 0.40
+    local heavyThreshold = math.max(22, maxHp * 0.16) + helmDmgBonus
+    local isHeavyHeadshot = (dmg >= heavyThreshold) or ((dmg / maxHp) >= 0.22) or (pm_headTraumaAccum >= (math.max(26, maxHp * 0.28) + helmTraumaBonus))
+    local rawChance = isHeavyHeadshot and 100 or baseChance
+
+    local blockStat = types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self)
+    local blockSkill = getSkillValue(blockStat)
+    local equip = types.Actor.getEquipment(self)
+    local leftItem = equip and equip[types.Actor.EQUIPMENT_SLOT.CarriedLeft]
+    local hasShield = leftItem and leftItem:isValid() and types.Armor.objectIsInstance(leftItem)
+    local blockFactor = hasShield and 0.0095 or 0.0055
+    local helmMitigation = math.min(0.25, headAR * 0.003)
+    local mitigation = math.min(0.95, math.max(0, (blockSkill * blockFactor) + helmMitigation))
+    local finalChance = math.max(5, math.floor(rawChance * (1.0 - mitigation) + 0.5))
+
+    local roll = math.random(1, 100)
+    if debugMode then
+        print(string.format('[BodyWeakpoints] Head concussion: dmg=%.1f heavy=%s block=%d mit=%.0f%% final=%d%% roll=%d',
+            dmg, tostring(isHeavyHeadshot), blockSkill, mitigation * 100, finalChance, roll))
+    end
+    if roll <= finalChance then
+        pm_headTraumaAccum = 0
+        return true
+    end
+    return false
+end
+
 local function rollProcSuccess(zone)
     local chance = 0
     if zone == 'head' then
-        chance = getOpt(secProcs, 'headProcChance', 15)
+        chance = getOpt(secProcs, 'headProcChance', 10)
     elseif zone == 'arm' then
         chance = getOpt(secProcs, 'armProcChance', 20)
     elseif zone == 'legs' then
@@ -271,6 +348,10 @@ local function applyHeadDebuff(duration, silent)
     end
 
     headDebuffTimer = dur
+    pm_partialBlindActive = true
+    local hpStat = types.Actor.stats and types.Actor.stats.dynamic and types.Actor.stats.dynamic.health(self)
+    pm_partialBlindFloorHp = hpStat and hpStat.current or nil
+    pm_lastGameTimeHours = core.getGameTime and (core.getGameTime() / 3600.0) or nil
     setBlindOverlay(true)
     if not silent then
         bw_nativeRumble(0.95, 1.0, 260)
@@ -292,8 +373,11 @@ local function clearHeadDebuff(notify)
         appliedHeadAgiDmg = 0
     end
     headDebuffTimer = 0
+    pm_partialBlindActive = false
+    pm_partialBlindFloorHp = nil
     setBlindOverlay(false)
     if notify then
+        pm_concussionImmuneUntil = core.getSimulationTime() + 6.0
         bw_showMessage(L('vision_clears'))
     end
 end
@@ -489,10 +573,12 @@ local function pm_chipPlayerArmor(multiplier)
     if not eq then return end
     for _, item in pairs(eq) do
         if item and item:isValid() and types.Armor.objectIsInstance(item) then
-            local data = types.Item.itemData(item)
-            if data and data.condition and data.condition > 0 then
-                data.condition = math.max(0, math.floor(data.condition * multiplier))
-            end
+            pcall(function()
+                local data = types.Item.itemData(item)
+                if data and data.condition and data.condition > 0 then
+                    data.condition = math.max(0, math.floor(data.condition * multiplier))
+                end
+            end)
         end
     end
 end
@@ -633,7 +719,8 @@ end
 local function pm_tryAssassinBackstab(attack, fwdDot)
     if not getOpt(secGeneral, 'assassinBackstabEnabled', true) then return end
     if not attack or not attack.attacker or not attack.attacker:isValid() then return end
-    local atkWep = attack.weapon or types.Actor.getEquipment(attack.attacker, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    local okEq, eqWep = pcall(types.Actor.getEquipment, attack.attacker, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    local atkWep = attack.weapon or (okEq and eqWep or nil)
     local eligible = (pm_isRogueOrAssassinNpc(attack.attacker) and pm_isOneHandMelee(atkWep))
                   or pm_isClawOrBladedCreature(attack.attacker, atkWep)
     if not eligible then return end
@@ -795,7 +882,7 @@ local function onHit(attack)
         return
     end
 
-    local procOk = (zone == 'head') and (math.random(1, 100) <= 38) or rollProcSuccess(zone)
+    local procOk = (zone == 'head') and pm_rollHeadConcussion(attack and attack.damage and attack.damage.health or 0) or rollProcSuccess(zone)
     if not canTriggerWeakpointProc() or not procOk then
         bw_playGlanceFeedback(zone, false)
         return
@@ -894,15 +981,62 @@ return {
             if headDebuffTimer > 0 then
                 headDebuffTimer = headDebuffTimer - math.max(0, dt or 0)
                 if headDebuffTimer <= 0 then
-                    clearHeadDebuff(true)
+                    headDebuffTimer = 0
+                    if appliedHeadIntDmg > 0 then
+                        local intStat = types.Actor.stats.attributes.intelligence(self)
+                        intStat.damage = math.max(0, intStat.damage - appliedHeadIntDmg)
+                        appliedHeadIntDmg = 0
+                    end
+                    if appliedHeadAgiDmg > 0 then
+                        local agiStat = types.Actor.stats.attributes.agility(self)
+                        agiStat.damage = math.max(0, agiStat.damage - appliedHeadAgiDmg)
+                        appliedHeadAgiDmg = 0
+                    end
+                    if pm_partialBlindActive then
+                        setBlindOverlay(false)
+                        bw_showMessage('Concussion lingers: 40% partial blindness until healed, rested, or cleansed at a shrine.')
+                    else
+                        clearHeadDebuff(true)
+                    end
                 end
-            elseif blindOverlay ~= nil or appliedHeadIntDmg > 0 or appliedHeadAgiDmg > 0 then
+            elseif pm_partialBlindActive then
+                local cured = false
+                local hpStat = types.Actor.stats and types.Actor.stats.dynamic and types.Actor.stats.dynamic.health(self)
+                if hpStat and hpStat.current then
+                    if not pm_partialBlindFloorHp or hpStat.current < pm_partialBlindFloorHp then
+                        pm_partialBlindFloorHp = hpStat.current
+                    elseif hpStat.current > (pm_partialBlindFloorHp + 1.5) then
+                        cured = true
+                    end
+                end
+                if not cured and core.getGameTime then
+                    local curHours = core.getGameTime() / 3600.0
+                    if pm_lastGameTimeHours and (curHours - pm_lastGameTimeHours) >= 0.95 then
+                        cured = true
+                    end
+                    pm_lastGameTimeHours = curHours
+                end
+                if not cured and types.Actor.activeEffects then
+                    for _, eff in pairs(types.Actor.activeEffects(self)) do
+                        local id = tostring(eff.id or ''):lower()
+                        if id:find('restorehealth', 1, true) or id:find('curecommondisease', 1, true) or id:find('almsivi', 1, true) or id:find('tribunal', 1, true) or id:find('shrine', 1, true) then
+                            cured = true
+                            break
+                        end
+                    end
+                end
+                if cured then
+                    clearHeadDebuff(true)
+                else
+                    setBlindOverlay(false)
+                end
+            elseif (blindOverlay ~= nil and pm_lastBlindAlpha > 0) or appliedHeadIntDmg > 0 or appliedHeadAgiDmg > 0 then
                 clearHeadDebuff(false)
             end
         end,
 
         onInactive = function()
-            setBlindOverlay(false)
+            setBlindOverlay(false, true)
         end,
 
         onSave = function()
@@ -910,6 +1044,7 @@ return {
                 headDebuffTimer = headDebuffTimer,
                 appliedHeadIntDmg = appliedHeadIntDmg,
                 appliedHeadAgiDmg = appliedHeadAgiDmg,
+            pm_partialBlindActive = pm_partialBlindActive,
             }
         end,
 
@@ -920,8 +1055,14 @@ return {
             headDebuffTimer = 0
             appliedHeadIntDmg = (data and data.appliedHeadIntDmg) or 0
             appliedHeadAgiDmg = (data and data.appliedHeadAgiDmg) or 0
+        pm_partialBlindActive = (data and data.pm_partialBlindActive) or false
             if data and data.headDebuffTimer and data.headDebuffTimer > 0 then
                 applyHeadDebuff(data.headDebuffTimer, true)
+            elseif pm_partialBlindActive then
+                local hpStat = types.Actor.stats and types.Actor.stats.dynamic and types.Actor.stats.dynamic.health(self)
+                pm_partialBlindFloorHp = hpStat and hpStat.current or nil
+                pm_lastGameTimeHours = core.getGameTime and (core.getGameTime() / 3600.0) or nil
+                setBlindOverlay(false)
             else
                 clearHeadDebuff(false)
             end

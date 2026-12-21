@@ -627,10 +627,10 @@ local function onHit(attack)
         end
     end
         if zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
-        -- Dark & Darker Headshot Multiplier (1.45x unarmored) reduced by Helmet Headshot-Reduction stat
+        -- Helmet Headshot-Reduction mitigates bonus headshot damage without double-multiplying base HEAD_DMG_MULT
         local helmRed = math.min(0.60, (effectiveSlotAR or 0) * 0.0075)
-        local hsMult = 1.0 + (0.45 * (1.0 - helmRed))
-        attack.damage.health = math.max(1.0, (attack.damage.health or 1.0) * hsMult)
+        local hsMit = 1.0 - (0.30 * helmRed)
+        attack.damage.health = math.max(1.0, (attack.damage.health or 1.0) * hsMit)
     end
     if (penFrac or 0) > 0 then arMitigation = arMitigation * (1.0 - penFrac) end
     if arMitigation > 0 then

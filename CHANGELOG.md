@@ -1,3 +1,10 @@
+## v1.9.0
+- Replaced flat headshot concussion RNG with a 10% base proc chance plus a heavy-hit and cumulative head-trauma threshold.
+- Added Block skill and helmet armor-rating concussion mitigation, capped at 95% reduction so headshots always retain at least a 5% risk floor.
+- Updated concussions into a two-stage injury: brief full blindness on impact transitioning into a persistent 40% partial blindness until healed, rested, or cleansed at a shrine.
+- Added subtle swing commitment that suppresses sprinting strictly during active melee swing wind-up, release, and weapon-draw/sheathe stance transitions without locking walking or strafing.
+- Added fatigue-gated sprint lockout and +15% swing recovery drag when Fatigue drops below 15% until stamina recovers above 20%.
+- Added late-arc grazing falloff (75% damage and stagger in the final 25% of a swing window) and automatic tight vertical chop cones when pitching upward or downward to prevent wall clanks in narrow spaces.
 ## v1.8.6
 - Fixed an undefined getNearestPlayer() error in scripts/BodyWeakpoints/npc.lua when disarmed NPCs switched to hand-to-hand combat, stopping per-frame openmw.log error spam.
 - Isolated magic hits in BodyWeakpoints so zero-damage/utility/scripted spells from magic mods are ignored and damaging spells only apply single-pass headshot multipliers without triggering physical armor dents, disarms, or shield-bypass damage.

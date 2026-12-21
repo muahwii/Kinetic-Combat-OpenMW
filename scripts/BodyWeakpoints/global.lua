@@ -1,3 +1,4 @@
+local types = require('openmw.types')
 local util = require('openmw.util')
 local world = require('openmw.world')
 local core = require('openmw.core')
@@ -11,7 +12,7 @@ local WEAKNESS_DURATION = 2
 local headWeaknessSpellId = nil
 
 local function ensureBurdenSpell()
-    if burdenSpellId then
+    if burdenSpellId and core.magic.spells.records[burdenSpellId] then
         return burdenSpellId
     end
     local draft = core.magic.spells.createRecordDraft({
@@ -33,7 +34,7 @@ local function ensureBurdenSpell()
 end
 
 local function ensureHeadWeaknessSpell()
-    if headWeaknessSpellId then
+    if headWeaknessSpellId and core.magic.spells.records[headWeaknessSpellId] then
         return headWeaknessSpellId
     end
     local draft = core.magic.spells.createRecordDraft({

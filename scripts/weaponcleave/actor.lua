@@ -83,10 +83,12 @@ elseif wt == Weapon.TYPE.BluntOneHand then
 for _, slot in pairs(Actor.EQUIPMENT_SLOT) do
 local ok, item = pcall(function() return Actor.getEquipment(self, slot) end)
 if ok and item and item:isValid() and Armor.objectIsInstance(item) then
-local cond = types.Item.itemData(item).condition
-if cond and cond > 0 then
-types.Item.itemData(item).condition = math.max(0, math.floor(cond * 0.85))
-end
+pcall(function()
+    local iData = types.Item.itemData(item)
+    if iData and iData.condition and iData.condition > 0 then
+        iData.condition = math.max(0, math.floor(iData.condition * 0.85))
+    end
+end)
 end
 end
 return 1.0, 4, 0.0
@@ -171,6 +173,9 @@ local function pm_getAttackerFatigueForm(attacker)
     return math.max(0.0, ratio / 0.25)
 end
 local function getPrimarySweetSpotProfile(weapon, attacker)
+    if not attacker or not attacker:isValid() then
+        return 1.0, 0, 0.0
+    end
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
         return 1.0, 0, 0.0
     end
@@ -258,6 +263,10 @@ local function pm_wasShieldPhysicallyHit(attack)
     return atkLeftDot >= 0.25
 end
 local animation = require('openmw.animation')
+local function safeAnimPlaying(group)
+    local ok, res = pcall(animation.isPlaying, self, group)
+    return ok and res
+end
 local betaFlags = { enableShieldRimSkim = true, enableMomentumPoise = true, enableSpellKnockback = true, enableHitSparks = true, enableHitstop = true }
 local function pm_isLong2HType(wt) return wt == Weapon.TYPE.LongBladeTwoHand or wt == Weapon.TYPE.AxeTwoHand or wt == Weapon.TYPE.BluntTwoWide or wt == Weapon.TYPE.BluntTwoClose or wt == Weapon.TYPE.SpearTwoWide end
 
@@ -344,9 +353,9 @@ end
 local function pm_checkWindUpInterrupt(attacker, dmgVal, impactPos)
     if Actor.isDead(self) then return end
     local isWindingUp = (self.controls and (self.controls.use or 0) > 0)
-        or animation.isPlaying(self, 'weapononehand')
-        or animation.isPlaying(self, 'weapontwohand')
-        or animation.isPlaying(self, 'weapontwowide')
+        or safeAnimPlaying('weapononehand')
+        or safeAnimPlaying('weapontwohand')
+        or safeAnimPlaying('weapontwowide')
     if isWindingUp and (dmgVal or 0) >= 8 then
         if self.controls then self.controls.use = 0 end
         pcall(animation.playBlended, self, 'hit1', { loops = 0, priority = animation.PRIORITY.Hit })
@@ -359,10 +368,10 @@ end
 local function pm_checkSpellCastInterrupt(attacker, forceDmg)
     if Actor.isDead(self) or (betaFlags.enableSmartAI == false) then return end
     local isCasting = (Actor.getStance(self) == Actor.STANCE.Spell)
-        or animation.isPlaying(self, 'spellcast')
-        or animation.isPlaying(self, 'spellself')
-        or animation.isPlaying(self, 'spelltarget')
-        or animation.isPlaying(self, 'spelltouch')
+        or safeAnimPlaying('spellcast')
+        or safeAnimPlaying('spellself')
+        or safeAnimPlaying('spelltarget')
+        or safeAnimPlaying('spelltouch')
     if not isCasting then return end
     local will = (Actor.stats and Actor.stats.attributes and Actor.stats.attributes.willpower(self).modified) or 40
     local threshold = 10 + (will * 0.18)
@@ -517,10 +526,7 @@ Combat.addOnHitHandler(function(attack)
             local bonusPen = math.max(1, math.floor((targetAr * armorPen * 0.65) + (remainingDmg * armorPen * 0.35) + 0.5))
             remainingDmg = remainingDmg + bonusPen
         end
-        attack.damage.health = remainingDmg
-        if fatigueBonus > 0 then
-            attack.damage.fatigue = (attack.damage.fatigue or 0) + fatigueBonus
-        end
+
         local is1H = attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon) and (Weapon.record(attack.weapon).type == Weapon.TYPE.ShortBladeOneHand or Weapon.record(attack.weapon).type == Weapon.TYPE.LongBladeOneHand or Weapon.record(attack.weapon).type == Weapon.TYPE.BluntOneHand or Weapon.record(attack.weapon).type == Weapon.TYPE.AxeOneHand); local heavyArmorStopped = (not is1H) and (targetAr >= 35) and (remainingDmg < (targetAr * 0.65))
                         if isNpcAttacker and attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon) then
             local wtNpc = Weapon.record(attack.weapon).type
@@ -556,6 +562,10 @@ Combat.addOnHitHandler(function(attack)
             if attack.attacker and attack.attacker:isValid() then
                 attack.attacker:sendEvent('WeaponCleave_Parried', { fatigueDrain = 5 })
             end
+        end
+        attack.damage.health = remainingDmg
+        if fatigueBonus > 0 then
+            attack.damage.fatigue = (attack.damage.fatigue or 0) + fatigueBonus
         end
         local hitPos3D = self.position + util.vector3(0, 0, 90)
         if targetAr >= 35 then

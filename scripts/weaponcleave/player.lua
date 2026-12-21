@@ -93,14 +93,16 @@ end
 
 local pm_lastBetaSync = 0
 
+pcall(function()
+    if async and async.callback then
+        settings:subscribe(async:callback(function()
+            pm_lastBetaSync = -99
+        end))
+    end
+end)
+
 local function pm_syncBetaFlagsToActors(now)
     if (now - pm_lastBetaSync) < 1.0 then return end
-pcall(function()
-    settings:subscribe(async:callback(function()
-        pm_lastFlagSyncTime = -99
-        pm_syncBetaFlagsToActors(core.getSimulationTime())
-    end))
-end)
     pm_lastBetaSync = now
     local flags = {
         enableBladeClash = getBeta('enableBladeClash', true),
@@ -711,7 +713,7 @@ local function onCleaveTrigger(data)
     end
 
     if pm_isOneHandCleaveWeapon(weapon) then
-        local cooldown1H = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * 1.35
+        local cooldown1H = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * 1.35 * (pm_fatigueSprintLocked and 1.15 or 1.0)
         if (now - lastSwingStartTime) < cooldown1H then
             return
         end
@@ -729,7 +731,7 @@ local function onCleaveTrigger(data)
         local bestDist   = maxRange1H + 1
 
         for _, actor in ipairs(nearby.actors) do
-            if actor:isValid() and actor.id ~= self.id and actor.id ~= data.primaryTargetId then
+            if actor:isValid() and actor.id ~= self.id and actor.id ~= data.primaryTargetId and not pm_isProtectedAllyInCombat(actor) then
                 local isAlive = true
                 local okDead, deadVal = pcall(function() return Actor.isDead(actor) end)
                 if okDead and deadVal then isAlive = false end
@@ -766,13 +768,14 @@ local function onCleaveTrigger(data)
         end
         return
     end
-    local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon)
+    local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * (pm_fatigueSprintLocked and 1.15 or 1.0)
     if (now - lastSwingStartTime) < cooldown then
         return
     end
 
     lastSwingStartTime = now
     activeSwing = {
+                startTime = now,
         endTime = now + window,
         weapon = weapon,
         currentDamage = math.max(1, math.floor(dmg * pm_getNativeFlickMult() + 0.5)),
@@ -1034,7 +1037,15 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
         local turnDelta = math.abs(normalizeAngle(currYaw - prevYaw))
         local torqueMult = (not isHandleHit and turnDelta >= 0.04) and (1.0 + math.min(0.15, (turnDelta - 0.04) * 0.75)) or 1.0
 
-        local dmg = math.floor(activeSwing.currentDamage * sweetMult * momMult * slipMult * plungeMult * rhythmMult * torqueMult)
+        local grazeMult = 1.0
+        if not isHandleHit and activeSwing.startTime and activeSwing.endTime and activeSwing.endTime > activeSwing.startTime then
+            local swingProgress = (now - activeSwing.startTime) / (activeSwing.endTime - activeSwing.startTime)
+            if swingProgress >= 0.75 then
+                grazeMult = 0.75
+                fatigueBonus = math.floor(fatigueBonus * 0.75)
+            end
+        end
+        local dmg = math.floor(activeSwing.currentDamage * sweetMult * momMult * slipMult * plungeMult * rhythmMult * torqueMult * grazeMult)
         if dmg < MIN_DAMAGE then
             finishSwing()
             return
@@ -1059,8 +1070,31 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
     end
 end
 
+local pm_fatigueSprintLocked = false
+local pm_stanceSprintLockUntil = 0
+
 local function onUpdate(dt)
     if genSettings:get('masterModEnabled') == false then if activeSwing then finishSwing() end; return end
+    local now = core.getSimulationTime()
+    local inWeaponStance = (Actor.getStance(self) == Actor.STANCE.Weapon)
+
+    if inWeaponStance ~= wasInWeaponStance then
+        pm_stanceSprintLockUntil = now + 0.35
+    end
+    local fatStat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(self)
+    if fatStat and fatStat.base and fatStat.base > 0 then
+        local fatPct = fatStat.current / fatStat.base
+        if fatPct < 0.15 then
+            pm_fatigueSprintLocked = true
+        elseif fatPct >= 0.20 then
+            pm_fatigueSprintLocked = false
+        end
+    else
+        pm_fatigueSprintLocked = false
+    end
+    if self.controls and (pm_fatigueSprintLocked or now < pm_stanceSprintLockUntil or activeSwing ~= nil or pendingRelease ~= nil or (isUsePressed() and inWeaponStance)) then
+        self.controls.run = false
+    end
     if not getSetting('enabled', true) then
         activeSwing = nil
         wasAttackHeld = false
@@ -1077,8 +1111,7 @@ local function onUpdate(dt)
             pm_swingDragAmt = 0
         end
     end
-    local now = core.getSimulationTime()
-    local inWeaponStance = (Actor.getStance(self) == Actor.STANCE.Weapon)
+
 
     if inWeaponStance and not wasInWeaponStance then
         stanceReadyTime = now + 0.25
@@ -1121,7 +1154,7 @@ local function onUpdate(dt)
         lastChargeDuration = now - windupStart
         local isGeneratedGripRecord = weapon and weapon:isValid() and (string.find(tostring(weapon.recordId or ""), "^Generated:") ~= nil)
         if not pm_isOneHandCleaveWeapon(weapon) and not isGeneratedGripRecord then
-            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon)
+            local cooldown = getSetting('swingCooldown', 1.0) * getWeaponCooldownMult(weapon) * (pm_fatigueSprintLocked and 1.15 or 1.0)
             local staffChargeOk = (not isStaffWeapon(weapon)) or (lastChargeDuration >= 1.0)
             if staffChargeOk and getSetting('allowWhiffDrag', true) and (now - lastSwingStartTime) >= cooldown then
                 local charge = math.min(1.0, math.max(0.35, (now - windupStart) / (0.65 * getHeavyWeaponSwingMult(weapon))))
@@ -1144,6 +1177,7 @@ local function onUpdate(dt)
             local isRhythmChain = (sincePrevEnd >= 0.15 and sincePrevEnd <= 0.65)
             lastSwingStartTime = now
             activeSwing = {
+                startTime = now,
                 endTime = now + getSetting('swingWindow', 0.40),
                 isRhythmChain = isRhythmChain,
                 weapon = weapon,
@@ -1182,6 +1216,9 @@ local function onUpdate(dt)
     local coneCos = getSetting('bladeArcCos', 0.88)
     local currYaw = self.rotation:getYaw()
     local currPitch = self.rotation:getPitch()
+    if math.abs(currPitch or 0) >= 0.36 then
+        coneCos = math.max(coneCos, 0.95)
+    end
     local prevYaw = activeSwing.prevYaw or currYaw
     local myPos = self.position
     local hits = {}
@@ -1226,7 +1263,7 @@ consumeRiposteMult = function()
 end
 
 local function reset()
-    pm_momentumStacks = 0; pm_slipCounterUntil = 0
+    pm_momentumStacks = 0; pm_slipCounterUntil = 0; pm_fatigueSprintLocked = false; pm_stanceSprintLockUntil = 0
     activeSwing = nil
     wasAttackHeld = false
     wasInWeaponStance = false

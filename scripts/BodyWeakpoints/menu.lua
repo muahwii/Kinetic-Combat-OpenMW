@@ -33,7 +33,7 @@ I.Settings.registerGroup({
     settings = {
         { key = 'slotArReduction', renderer = 'number', name = 'Slot AR Damage Reduction (%)', description = 'Percentage of struck armor slot rating converted into localized damage mitigation.', default = 15, argument = { integer = true, min = 0, max = 100 } },
         { key = 'slotArBlockMax', renderer = 'number', name = 'Max Armor Slot Deflection Chance (%)', description = 'Upper cap on how often heavy armor on a struck limb can deflect a localized status proc.', default = 75, argument = { integer = true, min = 0, max = 100 } },
-        { key = 'headProcChance', renderer = 'number', name = 'Headshot Concussion Chance (%)', description = 'Base chance for unblocked head hits to trigger concussion blur and brief stagger.', default = 15, argument = { integer = true, min = 0, max = 100 } },
+        { key = 'headProcChance', renderer = 'number', name = 'Headshot Concussion Chance (%)', description = 'Base chance for unblocked head hits to trigger concussion blur and brief stagger.', default = 10, argument = { integer = true, min = 0, max = 100 } },
         { key = 'armProcChance', renderer = 'number', name = 'Arm Hit Disarm Chance (%)', description = 'Base chance for unblocked arm hits to knock a wielded weapon loose.', default = 20, argument = { integer = true, min = 0, max = 100 } },
         { key = 'legProcChance', renderer = 'number', name = 'Leg Hit Burden Chance (%)', description = 'Base chance for unblocked leg hits to apply a temporary heavy burden hobble.', default = 25, argument = { integer = true, min = 0, max = 100 } },
         { key = 'procCooldown', renderer = 'number', name = 'Per-Target Proc Cooldown (s)', description = 'Minimum seconds before the same target can suffer another localized limb proc.', default = 4.0, argument = { min = 0.0, max = 30.0 } },
@@ -52,14 +52,14 @@ I.Settings.registerGroup({
         { key = 'armDmgMult', renderer = 'number', name = 'Arm Hit Damage Multiplier', description = 'Damage multiplier applied on left or right arm impacts.', default = 0.85, argument = { min = 0.25, max = 2.0 } },
         { key = 'legDmgMult', renderer = 'number', name = 'Leg Hit Damage Multiplier', description = 'Damage multiplier applied on leg impacts.', default = 1.0, argument = { min = 0.25, max = 2.0 } },
         { key = 'headIntPenalty', renderer = 'number', name = 'Concussion Intelligence Drain', description = 'Temporary Intelligence reduction applied during a headshot concussion.', default = 15, argument = { integer = true, min = 0, max = 100 } },
-        { key = 'headDuration', renderer = 'number', name = 'Concussion Duration (s)', description = 'Duration in seconds of headshot concussion vision blur and stat drain.', default = 5.0, argument = { min = 1.0, max = 20.0 } },
+        { key = 'headDuration', renderer = 'number', name = 'Concussion Duration (s)', description = 'Duration in seconds of headshot concussion vision blur and stat drain.', default = 2.5, argument = { min = 1.0, max = 20.0 } },
         { key = 'headBlindAlpha', renderer = 'number', name = 'Concussion Vision Blur Opacity', description = 'Screen vignette opacity (0.0 to 1.0) during a headshot concussion.', default = 0.55, argument = { min = 0.0, max = 1.0 } },
         { key = 'headSwingLockout', renderer = 'number', name = 'Concussion Swing Lockout (s)', description = 'Brief attack recovery stagger applied when concussed by a heavy head blow.', default = 0.65, argument = { min = 0.0, max = 3.0 } },
     },
 })
 
 local PRESET_VALUES = {
-    standard = { headDmgMult = 1.75, slotArReduction = 15, headProcChance = 15, armProcChance = 20, legProcChance = 25, damageDecay = 0.65, sweetSpotScale = 1.0, momentumDmgPct = 4.5 },
+    standard = { headDmgMult = 1.75, slotArReduction = 15, headProcChance = 10, armProcChance = 20, legProcChance = 25, damageDecay = 0.65, sweetSpotScale = 1.0, momentumDmgPct = 4.5 },
     brutal   = { headDmgMult = 2.35, slotArReduction = 10, headProcChance = 28, armProcChance = 30, legProcChance = 35, damageDecay = 0.78, sweetSpotScale = 1.35, momentumDmgPct = 6.5 },
     tactical = { headDmgMult = 1.60, slotArReduction = 28, headProcChance = 12, armProcChance = 25, legProcChance = 30, damageDecay = 0.55, sweetSpotScale = 1.15, momentumDmgPct = 4.0 },
     arcade   = { headDmgMult = 2.00, slotArReduction = 8,  headProcChance = 22, armProcChance = 25, legProcChance = 30, damageDecay = 0.85, sweetSpotScale = 1.50, momentumDmgPct = 7.5 },
