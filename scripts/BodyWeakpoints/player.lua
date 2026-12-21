@@ -769,7 +769,7 @@ local function pm_applyFootworkExposure(attack)
 end
 local pm_shieldRaiseActive = false
 local pm_shieldRaiseTimer = 0.0
-local pm_shieldParryWindowUntil = 0
+local pm_nextShieldRaiseAllowedAt = 0
 local pm_shieldRaiseSpeedAnchor = 0
 local pm_lastShieldBlockTime = -100
 local pm_lastShieldBlockAttackerId = nil
@@ -808,8 +808,10 @@ local function pm_updateOblivionShieldRaise(dt)
     local has1HWeapon = (rightEq ~= nil and rightEq:isValid())
     local inWeapon = (types.Actor.getStance(self) == types.Actor.STANCE.Weapon)
     local isAttacking = input.isActionPressed(input.ACTION.Use)
-    local guardBroken = (core.getSimulationTime() < (pm_shieldGuardBrokenUntil or 0))
-    local wantRaise = hasShield and has1HWeapon and inWeapon and (not isAttacking) and (not guardBroken) and pm_isShieldRaisePressed()
+    local nowR = core.getSimulationTime()
+    local guardBroken = (nowR < (pm_shieldGuardBrokenUntil or 0))
+    local raiseOnCooldown = (not pm_shieldRaiseActive) and (nowR < (pm_nextShieldRaiseAllowedAt or 0))
+    local wantRaise = hasShield and has1HWeapon and inWeapon and (not isAttacking) and (not guardBroken) and (not raiseOnCooldown) and pm_isShieldRaisePressed()
 
     if wantRaise then
         if types.Actor.getStance(self) == types.Actor.STANCE.Nothing then
@@ -818,7 +820,6 @@ local function pm_updateOblivionShieldRaise(dt)
         if not pm_shieldRaiseActive then
             pm_shieldRaiseActive = true
             pm_shieldRaiseTimer = 0.0
-            pm_shieldParryWindowUntil = core.getSimulationTime() + 0.36
             pcall(animation.playBlended, self, 'shield', {
                 priority = animation.PRIORITY.Weapon + 1,
                 speed = 1.8,
@@ -831,11 +832,6 @@ local function pm_updateOblivionShieldRaise(dt)
             pm_shieldRaiseTimer = pm_shieldRaiseTimer + math.max(0, dt or 0)
             if pm_shieldRaiseTimer >= 0.075 then
                 pcall(animation.setSpeed, self, 'shield', 0.0)
-            end
-            local rightEq = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
-            if (not rightEq) and not pm_unarmedDummyActive then
-                pm_unarmedDummyActive = true
-                core.sendGlobalEvent('PM_SetUnarmedShieldDummy', { target = self.object, enable = true })
             end
         end
     else
