@@ -690,6 +690,20 @@ local function onHit(attack)
         return
     end
 
+    if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic then
+        local mZone = resolveBodyZone(attack)
+        if headLockoutSwings > 0 then
+            headLockoutSwings = headLockoutSwings - 1
+            if mZone == 'head' then mZone = 'torso' end
+        end
+        if mZone == 'head' then
+            headLockoutSwings = getOpt(secGeneral, 'headSwingLockout', 2)
+            local rawHeadMultP = getOpt(secDebuffs, 'headDmgMult', 1.75)
+            attack.damage.health = attack.damage.health * rawHeadMultP
+        end
+        return
+    end
+
     pm_applyFootworkExposure(attack)
     local zone = resolveBodyZone(attack)
 

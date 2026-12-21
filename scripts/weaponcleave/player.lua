@@ -864,10 +864,10 @@ local pm_lastBurdenPulse = 0
 local function pm_updateDrawnWeaponSpeed(now)
     if (now - pm_lastBurdenPulse) < 1.1 then return end
     pm_lastBurdenPulse = now
-    if genSettings:get('masterModEnabled') == false or (pm_compat and pm_compat.externalSpeed) or not getBeta('enableHandleStrikes', true) then return end
+    if genSettings:get('masterModEnabled') == false or (pm_compat and pm_compat.externalSpeed) or not getBeta('enableHandleStrikes', true) then pm_clearWeaponBurden(); return end
     if Actor.getStance(self) ~= Actor.STANCE.Weapon then pm_clearWeaponBurden(); return end
     local w = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight)
-    if not w or not w:isValid() or not Weapon.objectIsInstance(w) then return end
+    if not w or not w:isValid() or not Weapon.objectIsInstance(w) then pm_clearWeaponBurden(); return end
     local wt = Weapon.record(w).weight or 0
     if wt >= 18 then
         local slow = math.min(15, math.max(4, math.floor((wt - 14) * 0.45)))
@@ -1163,9 +1163,6 @@ local function onUpdate(dt)
     end
 
     pm_checkPresetsAndMaintenance(now)
-    pm_updateDrawnWeaponSpeed(now)
-    pm_syncBetaFlagsToActors(now)
-    pm_updateSlipAndEnemySwings(now)
     if not activeSwing then return end
     if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
         activeSwing.wallHit = true
@@ -1243,7 +1240,26 @@ end
 return {
     engineHandlers = {
         onUpdate = function(dt) pm_profBegin('PrecisionMomentum_Update'); onUpdate(dt); pm_profEnd('PrecisionMomentum_Update') end,
-        onLoad = reset,
+        onSave = function()
+            return {
+                pm_appliedBurdenAmt = pm_appliedBurdenAmt,
+                pm_swingDragAmt = pm_swingDragAmt,
+            }
+        end,
+        onLoad = function(data)
+            local spd = Actor.stats and Actor.stats.attributes and Actor.stats.attributes.speed(self)
+            if spd and data then
+                local savedBurden = data.pm_appliedBurdenAmt or 0
+                local savedDrag = data.pm_swingDragAmt or 0
+                if (savedBurden + savedDrag) > 0 then
+                    spd.modifier = (spd.modifier or 0) + savedBurden + savedDrag
+                end
+            end
+            pm_appliedBurdenAmt = 0
+            pm_swingDragAmt = 0
+            pm_swingDragTimer = 0
+            reset()
+        end,
         onInit = reset,
     },
     eventHandlers = {

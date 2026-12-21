@@ -25,6 +25,21 @@ local core = require('openmw.core')
 local nearby = require('openmw.nearby')
 local I = require('openmw.interfaces')
 
+local function getNearestPlayer()
+    local bestPlayer, bestDist = nil, math.huge
+    if not nearby or not nearby.players then return nil, bestDist end
+    for _, p in ipairs(nearby.players) do
+        if p and p:isValid() then
+            local d = (p.position - self.position):length()
+            if d < bestDist then
+                bestDist = d
+                bestPlayer = p
+            end
+        end
+    end
+    return bestPlayer, bestDist
+end
+
 -- NPC Aiming AI
 local TARGET_INTERVAL = 0.45
 local timer = 0
@@ -493,6 +508,30 @@ local function onHit(attack)
         pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 0.75)
         notifyPlayer(attack, 'Counter-Swing! Interrupted enemy windup!')
     end
+    local isMagicHit = (attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic)
+    if isMagicHit then
+        if (attack.damage.health or 0) <= 0 then
+            return
+        end
+        local mZone = resolveBodyZone(attack)
+        if headLockoutSwings > 0 then
+            headLockoutSwings = headLockoutSwings - 1
+            if mZone == 'head' then mZone = 'torso' end
+        end
+        if mZone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then
+            headLockoutSwings = HEAD_SWING_LOCKOUT
+            attack.damage.health = attack.damage.health * HEAD_DMG_MULT
+            if canTriggerWeakpointProc() and math.random(1, 100) <= (PROC_CHANCE.head or 35) then
+                recordWeakpointProc()
+                applyHeadDebuff(HEAD_DEBUFF_DURATION)
+                notifyPlayer(attack, 'Spell Headshot - Enemy Dazed (2s)!')
+            else
+                notifyPlayer(attack, 'Spell Headshot!')
+            end
+        end
+        return
+    end
+
     pm_applyNpcFootworkExposure(attack)
     local zone, subZone = resolveBodyZone(attack)
 

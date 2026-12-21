@@ -1,4 +1,10 @@
+## v1.8.6
+- Fixed an undefined getNearestPlayer() error in scripts/BodyWeakpoints/npc.lua when disarmed NPCs switched to hand-to-hand combat, stopping per-frame openmw.log error spam.
+- Isolated magic hits in BodyWeakpoints so zero-damage/utility/scripted spells from magic mods are ignored and damaging spells only apply single-pass headshot multipliers without triggering physical armor dents, disarms, or shield-bypass damage.
+
 ## v1.8.5
+- Fixed permanent Speed attribute loss if saving/reloading while holding a heavy weapon, under swing drag, or leg-rooted, or when toggling weapon burden off.
+- Removed duplicate per-frame maintenance calls in weaponcleave/player.lua.
 - Added humanoid actor safety guards to arrow deflection equipment checks and disarmed weapon recovery so non-humanoid creatures never trigger equipment slot errors.
 - Cleaned up duplicate entries and non-ASCII characters in CHANGELOG.md.
 
