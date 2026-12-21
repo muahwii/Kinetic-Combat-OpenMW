@@ -676,16 +676,24 @@ local function pm_isSolidObstacle(hitObj)
     return false
 end
 
+local pm_equipBoxCache = {}
 local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
     if not actor or not actor:isValid() then
         return hx, hy, hz
     end
+    local nowEq = core.getSimulationTime()
+    local cachedEq = pm_equipBoxCache[actor.id]
+    if cachedEq and (nowEq - cachedEq.t) < 1.0 then
+        return hx + cachedEq.addHoriz, hy + cachedEq.addHoriz, hz + cachedEq.addHz
+    end
     if types.Creature.objectIsInstance(actor) then
         local sc = math.max(0.5, actor.scale or 1.0)
         local cPad = (hz >= 75.0 or sc >= 1.15) and 3.5 or 1.5
+        pm_equipBoxCache[actor.id] = { t = nowEq, addHoriz = cPad, addHz = cPad * 0.6 }
         return hx + cPad, hy + cPad, hz + (cPad * 0.6)
     end
     if not types.NPC.objectIsInstance(actor) then
+        pm_equipBoxCache[actor.id] = { t = nowEq, addHoriz = 0.0, addHz = 0.0 }
         return hx, hy, hz
     end
     local addHoriz = 0.0
@@ -740,6 +748,7 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
         end
     end
 
+    pm_equipBoxCache[actor.id] = { t = nowEq, addHoriz = addHoriz, addHz = addHz }
     return hx + addHoriz, hy + addHoriz, hz + addHz
 end
 

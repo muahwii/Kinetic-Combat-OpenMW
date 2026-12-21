@@ -839,9 +839,6 @@ local pm_shieldRaiseSpeedAnchor = 0
 local pm_lastShieldBlockTime = -100
 local pm_lastShieldBlockAttackerId = nil
 local pm_shieldGuardBrokenUntil = 0
-local pm_visualShieldActive = false
-local pm_unarmedDummyActive = false
-local pm_wasShieldRaisePressed = false
 
 pcall(function()
     if input and input.registerAction then
