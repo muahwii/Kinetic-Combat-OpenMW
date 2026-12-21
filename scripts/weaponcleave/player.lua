@@ -1,6 +1,7 @@
 local ui = require('openmw.ui')
 local onShieldBlocked
 local consumeRiposteMult
+local pm_getCustomHitbox
 local I = require('openmw.interfaces')
 local function pm_getNativeFlickMult() if I.OpenMWNative and I.OpenMWNative.getMouseVelocity then local v=I.OpenMWNative.getMouseVelocity(); local spd=(v and v.peakSpeed) or 0; if spd > 900 then local mult = 1.0 + math.min(0.20, (spd - 900) / 13000.0); if genSettings:get('showMessages') == true and I.OpenMWNative.setOverlayBanner then I.OpenMWNative.setOverlayBanner(string.format("KINETIC FLICK! %.0f px/s (+%.0f%% DMG)", spd, (mult-1)*100), 1400) end; return mult end end return 1.0 end
 local function pm_nativeRumble(l, r, ms) if I.OpenMWNative and I.OpenMWNative.rumble then I.OpenMWNative.rumble(l, r, ms) end end
@@ -445,7 +446,7 @@ local WEAPON_SEGMENT_PROFILES = {
 }
 
 local pm_dynamicHitboxCache = {}
-local function pm_getCustomHitbox(weapon)
+pm_getCustomHitbox = function(weapon)
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return nil end
     local recId = string.lower(tostring(weapon.recordId or ''))
     if recId ~= '' and pm_dynamicHitboxCache[recId] then
