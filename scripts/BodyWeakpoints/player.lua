@@ -856,6 +856,11 @@ local function pm_isShieldRaisePressed()
     return false
 end
 
+local function bw_isNGardeActive()
+    return (I and (I.NGarde ~= nil or I.ngarde ~= nil))
+        or (core.contentFiles and (core.contentFiles.has('ngarde.omwscripts') or core.contentFiles.has('NGarde.omwscripts') or core.contentFiles.has('ngarde.esp') or core.contentFiles.has('NGarde.esp')))
+end
+
 local function pm_updateOblivionShieldRaise(dt)
     local hasShield = pm_playerHasShield()
     local rightEq = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
@@ -865,7 +870,7 @@ local function pm_updateOblivionShieldRaise(dt)
     local nowR = core.getSimulationTime()
     local guardBroken = (nowR < (pm_shieldGuardBrokenUntil or 0))
     local raiseOnCooldown = (not pm_shieldRaiseActive) and (nowR < (pm_nextShieldRaiseAllowedAt or 0))
-    if pm_shieldRaiseActive and isAttacking and hasShield and has1HWeapon and inWeapon and (not guardBroken) then
+    if pm_shieldRaiseActive and isAttacking and hasShield and has1HWeapon and inWeapon and (not guardBroken) and (not bw_isNGardeActive()) then
         pm_tryShieldBash()
         isAttacking = false
     end
@@ -968,10 +973,6 @@ local function bw_reportDevIncoming(label, zone, fwdDot, pitch, pos)
     print(msg)
 end
 
-local function bw_isNGardeActive()
-    return (I and (I.NGarde ~= nil or I.ngarde ~= nil))
-        or (core.contentFiles and (core.contentFiles.has('ngarde.omwscripts') or core.contentFiles.has('NGarde.omwscripts') or core.contentFiles.has('ngarde.esp') or core.contentFiles.has('NGarde.esp')))
-end
 
 local function pm_tryDirectionalShieldBlock(attack, zone)
     if not pm_shieldRaiseActive then return false end
