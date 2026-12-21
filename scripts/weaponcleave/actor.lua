@@ -615,7 +615,8 @@ local function onTakeCleaveHit(data)
         Combat.onHit({
             attacker = data.attacker,
             weapon = safeWeapon,
-            sourceType = Combat.ATTACK_SOURCE_TYPES.Melee,
+            sourceType = data.isProjectile and Combat.ATTACK_SOURCE_TYPES.Ranged or Combat.ATTACK_SOURCE_TYPES.Melee,
+            hitPos = data.hitPos,
             isWeaponCleave = true,
             strength = 1.0,
             successful = true,

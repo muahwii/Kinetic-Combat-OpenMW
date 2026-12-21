@@ -1271,6 +1271,7 @@ local function pm_updateProjectileHitbox(weapon, now)
             armorPen = 0.08,
             isFirstTarget = true,
             nonLethal = false,
+            isProjectile = true,
             hitPos = bestImpact,
         })
         return
@@ -1489,6 +1490,9 @@ local function reset()
     stanceReadyTime = 0
     windupStart = 0
     pendingRelease = nil
+    activeProjectile = nil
+    wasProjHeld = false
+    projWindupStart = 0
     lastSwingStartTime = -100
     lastChargeDuration = 0
 end
