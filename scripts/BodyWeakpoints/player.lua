@@ -771,12 +771,25 @@ local pm_shieldRaiseActive = false
 local pm_shieldRaiseTimer = 0.0
 local pm_wasShieldRaisePressed = false
 
+pcall(function()
+    if input and input.registerAction then
+        input.registerAction({
+            key = 'PM_ShieldRaise',
+            type = input.ACTION_TYPE.Boolean,
+            l10n = 'PrecisionAndMomentum',
+            name = 'Active Shield Raise',
+            description = 'Hold to raise and hold your equipped shield up in guard stance.',
+            defaultValue = false,
+        })
+    end
+end)
+
 local function pm_isShieldRaisePressed()
-    local bind = getOpt(secGeneral, 'shieldRaiseKey', 'V')
-    if type(bind) == 'string' and bind ~= '' then
-        local code = input.KEY[bind] or input.KEY[string.upper(bind)]
-        if code and input.isKeyPressed(code) then return true end
-    elseif type(bind) == 'number' and input.isKeyPressed(bind) then
+    if input and input.getBooleanActionValue then
+        local okA, val = pcall(input.getBooleanActionValue, 'PM_ShieldRaise')
+        if okA and val then return true end
+    end
+    if input and input.isKeyPressed and input.KEY and input.KEY.V and input.isKeyPressed(input.KEY.V) then
         return true
     end
     return false
@@ -793,13 +806,16 @@ local function pm_updateOblivionShieldRaise(dt)
             pm_shieldRaiseActive = true
             pm_shieldRaiseTimer = 0.0
             pcall(animation.playBlended, self, 'shield', {
-                priority = animation.PRIORITY.Weapon,
-                speed = 1.75,
+                priority = animation.PRIORITY.Weapon + 1,
+                speed = 1.8,
+                loops = 1,
+                startKey = 'block start',
+                stopKey = 'block stop',
                 autoDisable = false,
             })
         else
             pm_shieldRaiseTimer = pm_shieldRaiseTimer + math.max(0, dt or 0)
-            if pm_shieldRaiseTimer >= 0.14 then
+            if pm_shieldRaiseTimer >= 0.12 then
                 pcall(animation.setSpeed, self, 'shield', 0.0)
             end
         end
