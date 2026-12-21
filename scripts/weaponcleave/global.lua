@@ -153,7 +153,7 @@ local function onSetWeaponBurden(data)
 end
 
 local function onPushActor(data)
-    if not data or not data.actor or not data.actor:isValid() or not data.pos then return end
+    if not data or not data.actor or not data.actor:isValid() or not data.actor.cell or not data.pos then return end
     pcall(function() data.actor:teleport(data.actor.cell, data.pos) end)
 end
 

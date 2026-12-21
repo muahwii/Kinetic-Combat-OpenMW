@@ -1300,6 +1300,7 @@ end
 local pm_stanceSprintLockUntil = 0
 
 local function onUpdate(dt)
+    if not self.cell then return end
     local now = core.getSimulationTime()
     if genSettings:get('masterModEnabled') == false then
         if activeSwing then finishSwing() end
@@ -1539,6 +1540,8 @@ return {
             reset()
         end,
         onInit = reset,
+        onTeleported = reset,
+        onInactive = reset,
     },
     eventHandlers = {
         WeaponCleave_Trigger = onCleaveTrigger,
