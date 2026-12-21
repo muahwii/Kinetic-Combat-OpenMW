@@ -1297,8 +1297,7 @@ local function pm_checkPresetsAndMaintenance(now)
             pm_devStats = { hits = 0, heads = 0, tips = 0, sumDist = 0, maxDmg = 0 }
             ui.showMessage('[DEV 1/3] Hit Coords + 5-Point 3D Blade Fan (F8 to cycle)')
         elseif pm_devModeState == 2 then
-            ui.showMessage('[DEV 2/3] Live 3D Hitbox Co
-ers & Weakpoint Rings (F8 to cycle)')
+            ui.showMessage('[DEV 2/3] Live 3D Hitbox Corners & Weakpoint Rings (F8 to cycle)')
         elseif pm_devModeState == 3 then
             local hpS = Actor.stats.dynamic.health(self)
             local mgS = Actor.stats.dynamic.magicka(self)
@@ -1321,7 +1320,8 @@ print(sumMsg)
 end
 print('[PM-DEV] Dev Mode State: ' .. tostring(pm_devModeState))
 end
-pm_wasF8Pressed = f8Down    pm_updateDevReticleScanner(now)
+pm_wasF8Pressed = f8Down
+    pm_updateDevReticleScanner(now)
     pm_updateDrawnWeaponSpeed(now)
     pm_syncBetaFlagsToActors(now)
     pm_updateSlipAndEnemySwings(now)
