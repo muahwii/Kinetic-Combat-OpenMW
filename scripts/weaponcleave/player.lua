@@ -675,7 +675,15 @@ local function pm_isSolidObstacle(hitObj)
 end
 
 local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
-    if not actor or not actor:isValid() or not types.NPC.objectIsInstance(actor) then
+    if not actor or not actor:isValid() then
+        return hx, hy, hz
+    end
+    if types.Creature.objectIsInstance(actor) then
+        local sc = math.max(0.5, actor.scale or 1.0)
+        local cPad = (hz >= 75.0 or sc >= 1.15) and 3.5 or 1.5
+        return hx + cPad, hy + cPad, hz + (cPad * 0.6)
+    end
+    if not types.NPC.objectIsInstance(actor) then
         return hx, hy, hz
     end
     local addHoriz = 0.0

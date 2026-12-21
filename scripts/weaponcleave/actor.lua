@@ -335,7 +335,13 @@ local function pm_applyPoiseDamage(amount, attacker, impactPos)
     local fatRatio = (fat and fat.base and fat.base > 0) and math.max(0.15, math.min(1.0, fat.current / fat.base)) or 1.0
 
     -- Heavy armor boosts max poise, while exhausted stamina lowers effective poise & slows recovery
-    pm_poiseMax = math.max(28, (35 + (ar * 0.75) + (str * 0.35)) * (0.65 + 0.35 * fatRatio))
+    local massBonus = 0
+    if types.Creature.objectIsInstance(self) then
+        local lvlStat = Actor.stats and Actor.stats.level and Actor.stats.level(self)
+        local cLvl = (lvlStat and lvlStat.current) or 1
+        massBonus = math.min(45, cLvl * 1.4)
+    end
+    pm_poiseMax = math.max(28, (35 + (ar * 0.75) + (str * 0.35) + massBonus) * (0.65 + 0.35 * fatRatio))
     local recoveryWindow = (ar >= 45) and 5.2 or ((ar >= 20) and 3.8 or 2.6)
     if (now - pm_lastPoiseHitTime) > recoveryWindow then
         pm_poiseCur = pm_poiseMax
