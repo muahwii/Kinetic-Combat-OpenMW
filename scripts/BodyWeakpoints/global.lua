@@ -168,6 +168,17 @@ return {
         end,
         BodyWeakpoints_RequestBurden = onLegBurden,
         BodyWeakpoints_RequestHeadWeakness = onHeadWeakness,
+        PM_DamageArmorCondition = function(data)
+            local item = data and data.item
+            local wear = (data and data.wear) or 0
+            if not item or not item:isValid() or wear <= 0 then return end
+            pcall(function()
+                local idata = types.Item.itemData(item)
+                if idata and idata.condition and idata.condition > 0 then
+                    idata.condition = math.max(0, idata.condition - wear)
+                end
+            end)
+        end,
         PM_SyncVisualShieldMesh = pm_syncVisualShieldMesh,
         PM_SetUnarmedShieldDummy = function(data)
             local target = data and data.target

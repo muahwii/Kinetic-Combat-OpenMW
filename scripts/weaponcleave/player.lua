@@ -839,6 +839,21 @@ local function pm_checkWallStrike(swing)
     local reach = math.min(165, (swing.maxRange or BASE_REACH) * 0.82)
     local okRay, ray = pcall(nearby.castRay, eye, eye + (dir * reach), { ignore = self })
     if okRay and ray and ray.hit and pm_isSolidObstacle(ray.hitObject) then
+        local pitchNow = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
+        local isVerticalChop = (math.abs(pitchNow) >= 0.30)
+        local isThrust = (swing.attackType == 'thrust')
+        if not isVerticalChop and not isThrust then
+            if ray.hitPos then
+                pm_sendKineticFX(ray.hitPos, 'shield_skim', false)
+            end
+            pcall(ambient.playSound, 'Heavy Armor Hit', { volume = 0.72, pitch = 1.38 })
+            pm_nativeRumble(0.45, 0.55, 75)
+            local fatW = Actor.stats.dynamic.fatigue(self)
+            if fatW then fatW.current = math.max(0, fatW.current - 5) end
+            pm_stingTimer = 0.14; pm_stingDuration = 0.14
+            pm_stingPitch = -0.016
+            pm_stingRoll = 0.020
+        end
         return true
     end
     return false

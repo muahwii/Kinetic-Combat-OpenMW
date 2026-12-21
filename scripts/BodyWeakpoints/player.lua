@@ -767,6 +767,71 @@ local function pm_applyFootworkExposure(attack)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
     end
 end
+local pm_lastShieldBashTime = -100
+local pm_wasAirborne = false
+local pm_breathPhase = 0.0
+local pm_lastBreathSoundTime = -100
+local pm_slotLastCondition = {}
+
+local function pm_tryShieldBash()
+    local nowB = core.getSimulationTime()
+    if (nowB - pm_lastShieldBashTime) < 0.65 then return false end
+    local fat = types.Actor.stats.dynamic.fatigue(self)
+    if fat and fat.current < 10 then return false end
+    pm_lastShieldBashTime = nowB
+    if fat then fat.current = math.max(0, fat.current - 12) end
+
+    pcall(animation.playBlended, self, 'shield', {
+        priority = animation.PRIORITY.Weapon + 2,
+        speed = 2.4,
+        loops = 1,
+        startKey = 'block start',
+        stopKey = 'block stop',
+        autoDisable = false,
+    })
+    pcall(ambient.playSound, 'SwishM', { volume = 0.85, pitch = 0.88 })
+
+    local pSh = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+    local shRec = (pSh and pSh:isValid() and types.Armor.objectIsInstance(pSh)) and types.Armor.record(pSh) or nil
+    local shWt = (shRec and shRec.weight) or 10.0
+    local blkSkill = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
+    local stamDrain = math.floor(18 + (blkSkill * 0.12) + (shWt * 0.35) + 0.5)
+    local poiseDmg = math.floor(24 + (shWt * 0.50) + 0.5)
+
+    local yaw = self.rotation:getYaw()
+    local fwdX, fwdY = math.sin(yaw), math.cos(yaw)
+    local myPos = self.position
+    local hitAny = false
+    for _, act in ipairs(nearby.actors) do
+        if act.id ~= self.id and act:isValid() and not types.Actor.isDead(act) then
+            local dx = act.position.x - myPos.x
+            local dy = act.position.y - myPos.y
+            local dz = math.abs(act.position.z - myPos.z)
+            local dist = math.sqrt(dx * dx + dy * dy)
+            if dist > 0.01 and dist <= 112.0 and dz <= 95.0 then
+                local dot = (dx * fwdX + dy * fwdY) / dist
+                if dot >= 0.62 then
+                    hitAny = true
+                    act:sendEvent('PM_HandleShove', {
+                        attacker = self.object,
+                        pushDist = 38,
+                        poiseDamage = poiseDmg,
+                    })
+                    act:sendEvent('WeaponCleave_Parried', { fatigueDrain = stamDrain })
+                    local fxPos = act.position + util.vector3(0, 0, 88)
+                    core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = true })
+                end
+            end
+        end
+    end
+    if hitAny then
+        pcall(ambient.playSound, 'Heavy Armor Hit', { volume = 0.95, pitch = 0.94 })
+        bw_nativeRumble(0.85, 0.95, 115)
+        bw_glancePitch = -0.025
+        if camera and camera.setExtraPitch then camera.setExtraPitch(bw_glancePitch) end
+    end
+    return true
+end
 local pm_shieldRaiseActive = false
 local pm_shieldRaiseTimer = 0.0
 local pm_nextShieldRaiseAllowedAt = 0
@@ -811,6 +876,10 @@ local function pm_updateOblivionShieldRaise(dt)
     local nowR = core.getSimulationTime()
     local guardBroken = (nowR < (pm_shieldGuardBrokenUntil or 0))
     local raiseOnCooldown = (not pm_shieldRaiseActive) and (nowR < (pm_nextShieldRaiseAllowedAt or 0))
+    if pm_shieldRaiseActive and isAttacking and hasShield and has1HWeapon and inWeapon and (not guardBroken) then
+        pm_tryShieldBash()
+        isAttacking = false
+    end
     local wantRaise = hasShield and has1HWeapon and inWeapon and (not isAttacking) and (not guardBroken) and (not raiseOnCooldown) and pm_isShieldRaisePressed()
 
     if wantRaise then
@@ -1159,6 +1228,19 @@ local function onHit(attack)
                 attack.damage.health = attack.damage.health + (curDent * 0.20)
             end
             pm_playerZoneDents[dentKey] = math.min((slotAR * 0.40), curDent + math.max(1, math.floor(inc * 0.18)))
+            local slotMap = {
+                head = types.Actor.EQUIPMENT_SLOT.Helmet,
+                torso = types.Actor.EQUIPMENT_SLOT.Cuirass,
+                leftarm = types.Actor.EQUIPMENT_SLOT.LeftPauldron,
+                rightarm = types.Actor.EQUIPMENT_SLOT.RightPauldron,
+                legs = types.Actor.EQUIPMENT_SLOT.Greaves,
+            }
+            local eqSlot = slotMap[dentKey]
+            local eqPiece = eqSlot and types.Actor.getEquipment(self, eqSlot) or nil
+            if eqPiece and eqPiece:isValid() and types.Armor.objectIsInstance(eqPiece) then
+                local wearAmt = math.max(1, math.floor(inc * 0.25))
+                core.sendGlobalEvent('PM_DamageArmorCondition', { item = eqPiece, wear = wearAmt })
+            end
         elseif zone ~= 'torso' and math.random() <= 0.28 then
             local tKind = (zone == 'arm') and 'weapon_arm' or ((zone == 'legs') and 'leg' or 'head')
             core.sendGlobalEvent('PM_ApplyTraumaSpell', { target = self, kind = tKind, magnitude = 8, duration = 7 })
@@ -1320,6 +1402,64 @@ return {
             end
             onParryFrameUpdate()
             pm_updateOblivionShieldRaise(dt)
+            -- Heavy Plate Landing Weight, Exhaustion Breathing & Armorer Repair Dent Clearing
+            local dtSafe = math.max(0, dt or 0)
+            local onGround = types.Actor.isOnGround and types.Actor.isOnGround(self)
+            if onGround == false then
+                pm_wasAirborne = true
+            elseif onGround == true and pm_wasAirborne then
+                pm_wasAirborne = false
+                local totalArmWt = 0
+                for _, sKey in ipairs({ 'Helmet', 'Cuirass', 'LeftPauldron', 'RightPauldron', 'Greaves', 'Boots', 'CarriedLeft' }) do
+                    local sl = types.Actor.EQUIPMENT_SLOT[sKey]
+                    local itm = sl and types.Actor.getEquipment(self, sl) or nil
+                    if itm and itm:isValid() and types.Armor.objectIsInstance(itm) then
+                        totalArmWt = totalArmWt + ((types.Armor.record(itm) and types.Armor.record(itm).weight) or 0)
+                    end
+                end
+                if totalArmWt >= 45 then
+                    local landCost = math.min(7, math.max(2, math.floor((totalArmWt - 35) * 0.08)))
+                    local fatL = types.Actor.stats.dynamic.fatigue(self)
+                    if fatL then fatL.current = math.max(0, fatL.current - landCost) end
+                end
+            end
+
+            local fatB = types.Actor.stats.dynamic.fatigue(self)
+            if fatB and fatB.base and fatB.base > 0 and (fatB.current / fatB.base) < 0.20 and not types.Actor.isDead(self) then
+                pm_breathPhase = pm_breathPhase + (dtSafe * 5.2)
+                if camera and camera.setExtraPitch and bw_glancePitch == 0 then
+                    pcall(camera.setExtraPitch, math.sin(pm_breathPhase) * 0.008)
+                end
+                local nowBr = core.getSimulationTime()
+                if (nowBr - pm_lastBreathSoundTime) >= 3.2 then
+                    pm_lastBreathSoundTime = nowBr
+                    pcall(ambient.playSound, 'SwishS', { volume = 0.22, pitch = 0.65 })
+                end
+            end
+
+            local repairSlots = {
+                head = types.Actor.EQUIPMENT_SLOT.Helmet,
+                torso = types.Actor.EQUIPMENT_SLOT.Cuirass,
+                leftarm = types.Actor.EQUIPMENT_SLOT.LeftPauldron,
+                rightarm = types.Actor.EQUIPMENT_SLOT.RightPauldron,
+                legs = types.Actor.EQUIPMENT_SLOT.Greaves,
+            }
+            for zKey, sl in pairs(repairSlots) do
+                local itm = sl and types.Actor.getEquipment(self, sl) or nil
+                if itm and itm:isValid() and types.Item and types.Item.itemData then
+                    local okD, idata = pcall(types.Item.itemData, itm)
+                    local cond = (okD and idata and idata.condition) or nil
+                    if cond then
+                        local prevCond = pm_slotLastCondition[zKey]
+                        if prevCond and cond > prevCond and (pm_playerZoneDents[zKey] or 0) > 0 then
+                            pm_playerZoneDents[zKey] = 0
+                        end
+                        pm_slotLastCondition[zKey] = cond
+                    end
+                else
+                    pm_slotLastCondition[zKey] = nil
+                end
+            end
             pm_arrowDeflect.update(dt)
             if legRootTimer > 0 then
                 legRootTimer = legRootTimer - math.max(0, dt or 0)
