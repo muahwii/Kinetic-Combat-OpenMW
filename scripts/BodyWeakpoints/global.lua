@@ -120,5 +120,10 @@ return {
         end,
         BodyWeakpoints_RequestBurden = onLegBurden,
         BodyWeakpoints_RequestHeadWeakness = onHeadWeakness,
+        PM_ShieldRaiseVFX = function(data)
+            if data and data.model and data.pos and world.vfx and world.vfx.spawn then
+                pcall(world.vfx.spawn, data.model, data.pos, { scale = 1.0 })
+            end
+        end,
     }
 }
