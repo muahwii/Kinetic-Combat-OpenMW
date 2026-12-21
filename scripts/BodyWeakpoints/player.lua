@@ -820,7 +820,6 @@ local function pm_updateOblivionShieldRaise(dt)
         if not pm_shieldRaiseActive then
             pm_shieldRaiseActive = true
             pm_shieldRaiseTimer = 0.0
-            pm_nextShieldRaiseAllowedAt = nowR + 1.0
             pcall(animation.playBlended, self, 'shield', {
                 priority = animation.PRIORITY.Weapon + 1,
                 speed = 1.8,
@@ -839,7 +838,7 @@ local function pm_updateOblivionShieldRaise(dt)
         if pm_shieldRaiseActive then
             pm_shieldRaiseActive = false
             pm_shieldRaiseTimer = 0.0
-            pm_nextShieldRaiseAllowedAt = math.max(pm_nextShieldRaiseAllowedAt or 0, core.getSimulationTime() + 1.0)
+            pm_nextShieldRaiseAllowedAt = core.getSimulationTime() + 1.0
             pcall(animation.cancel, self, 'shield')
         end
         if pm_shieldRaiseSpeedAnchor > 0 then
