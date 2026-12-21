@@ -856,6 +856,10 @@ local function pm_isShieldRaisePressed()
     return false
 end
 
+local function bw_isCantTouchThisActive()
+    return (I and (I.CantTouchThis ~= nil or I.cantouchthis ~= nil))
+        or (core.contentFiles and (core.contentFiles.has('cantouchthis.omwscripts') or core.contentFiles.has('CantTouchThis.omwscripts')))
+end
 local function bw_isNGardeActive()
     return (I and (I.NGarde ~= nil or I.ngarde ~= nil))
         or (core.contentFiles and (core.contentFiles.has('ngarde.omwscripts') or core.contentFiles.has('NGarde.omwscripts') or core.contentFiles.has('ngarde.esp') or core.contentFiles.has('NGarde.esp')))
@@ -1124,7 +1128,7 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 10.0), math.cos(yaw) * (shBox.plateRadius + 10.0), blockZ)
     core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = false })
     bw_reportDevIncoming(pm_shieldRaiseActive and 'V-SHIELD BLOCK' or 'PASSIVE SHIELD BLOCK', zone, fwdDot, pitch, fxPos)
-    pcall(ambient.playSound, isRanged and 'Light Armor Hit' or 'Heavy Armor Hit', { volume = 0.85, pitch = isRanged and 1.25 or 1.05 })
+    if not bw_isCantTouchThisActive() then pcall(ambient.playSound, isRanged and 'Light Armor Hit' or 'Heavy Armor Hit', { volume = 0.85, pitch = isRanged and 1.25 or 1.05 }) end
     bw_nativeRumble(0.55, 0.65, 85)
     bw_glancePitch = (zone == 'head') and -0.020 or -0.012
     bw_glanceRoll = 0.018

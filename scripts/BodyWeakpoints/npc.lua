@@ -432,23 +432,22 @@ local function resolveBodyZone(attack)
         local forwardDist = fwdVec:dot(hitOffset)
         local armSide = (signedLateral < 0) and 'leftarm' or 'rightarm'
 
-        local isFlyer = (hx > hy * 1.55)
+        local eqRight = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+        local hasWeaponEquipped = (eqRight ~= nil and eqRight:isValid() and types.Weapon.objectIsInstance(eqRight))
+
+        local isFlyer = (hx > hy * 1.45)
         if isFlyer then
-            if zRatio >= 0.76 and forwardDist >= (hy * 0.35) then
+            if zRatio >= 0.55 and forwardDist >= (hy * 0.30) then
                 return 'head', 'head'
-            elseif lateralDist >= (hx * 0.25) then
-                return 'arm', armSide
-            elseif zRatio < 0.56 then
+            elseif zRatio < 0.45 then
                 return 'legs', 'legs'
             end
             return 'torso', 'torso'
         elseif isQuadruped then
-            if zRatio < 0.42 then
+            if zRatio <= 0.34 then
                 return 'legs', 'legs'
-            elseif forwardDist >= (halfWidth * 0.55) and zRatio >= 0.79 then
+            elseif forwardDist >= (halfWidth * 0.48) and zRatio >= 0.45 then
                 return 'head', 'head'
-            elseif zRatio >= 0.45 and zRatio <= 0.74 and lateralDist >= (halfWidth * 0.68) then
-                return 'arm', armSide
             end
             return 'torso', 'torso'
         else
@@ -456,7 +455,7 @@ local function resolveBodyZone(attack)
                 return 'head', 'head'
             elseif zRatio <= 0.45 then
                 return 'legs', 'legs'
-            elseif zRatio > 0.45 and zRatio <= 0.56 and (lateralDist >= (10.5 * math.max(0.5, self.scale or 1.0)) or forwardDist >= (8.5 * math.max(0.5, self.scale or 1.0))) then
+            elseif hasWeaponEquipped and zRatio > 0.45 and zRatio <= 0.56 and (lateralDist >= (10.5 * math.max(0.5, self.scale or 1.0)) or forwardDist >= (8.5 * math.max(0.5, self.scale or 1.0))) then
                 local handSide = (forwardDist >= (8.5 * math.max(0.5, self.scale or 1.0)) and lateralDist < (8.0 * math.max(0.5, self.scale or 1.0))) and 'rightarm' or armSide
                 return 'arm', handSide
             end

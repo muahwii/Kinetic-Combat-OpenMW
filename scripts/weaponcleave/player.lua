@@ -678,17 +678,39 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
         return hx + cachedEq.addHoriz, hy + cachedEq.addHoriz, hz + cachedEq.addHz
     end
     if types.Creature.objectIsInstance(actor) then
-        local sc = math.max(0.5, actor.scale or 1.0)
-        local cPad = (hz >= 75.0 or sc >= 1.15) and 3.5 or 1.5
-        pm_equipBoxCache[actor.id] = { t = nowEq, addHoriz = cPad, addHz = cPad * 0.6 }
-        return hx + cPad, hy + cPad, hz + (cPad * 0.6)
+        local sc = math.max(0.4, actor.scale or 1.0)
+        local addH, addZ = 0.0, 0.0
+        if hz < 28.0 then
+            -- Low crawlers (mudcrab, rat, scrib, kwama forager): compact width, slightly raised floor-clearance height
+            addH = (math.max(12.0 * sc, hx * 0.82)) - hx
+            addZ = (math.max(15.0 * sc, hz)) - hz
+        elseif hx > (hy * 1.45) then
+            -- Flyers (cliff racer, winged twilight): trim wide empty wingtip air while keeping body crisp
+            addH = (hx * 0.68) - hx
+            addZ = (hz * 0.88) - hz
+        elseif math.max(hx, hy) > (hz * 0.95) then
+            -- Quadrupeds & beasts (guar, kagouti, nix-hound, alit, wolf): trim tail/air bloat
+            addH = (hx * 0.82) - hx
+            addZ = (hz * 0.88) - hz
+        elseif hz >= 78.0 or sc >= 1.25 then
+            -- Bulky giants & heavy constructs (ogrim, centurion, daedroth): trim animation bloat for fair silhouette
+            addH = (hx * 0.80) - hx
+            addZ = (hz * 0.86) - hz
+        else
+            -- Bipedal creatures (dremora, golden saint, skeleton, goblin): match true humanoid 16x64 proportions
+            addH = (16.0 * sc) - hx
+            addZ = (64.0 * sc) - hz
+        end
+        pm_equipBoxCache[actor.id] = { t = nowEq, addHoriz = addH, addHz = addZ }
+        return hx + addH, hy + addH, hz + addZ
     end
     if not types.NPC.objectIsInstance(actor) then
         pm_equipBoxCache[actor.id] = { t = nowEq, addHoriz = 0.0, addHz = 0.0 }
         return hx, hy, hz
     end
-    local addHoriz = 0.0
-    local addHz = 0.0
+    local sNpc = math.max(0.5, actor.scale or 1.0)
+    local addHoriz = (16.0 * sNpc) - hx
+    local addHz = (64.0 * sNpc) - hz
 
     local cuirass = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.Cuirass)
     if cuirass and cuirass:isValid() and Armor.objectIsInstance(cuirass) then
@@ -1227,9 +1249,11 @@ local function pm_updateDevReticleScanner(now)
                         local fwdOff = (pt.x - ap.x) * fX + (pt.y - ap.y) * fY
                         local latOff = math.abs(signedLat)
                         local shItem = Actor.getEquipment(act, Actor.EQUIPMENT_SLOT.CarriedLeft)
+                        local wpItem = Actor.getEquipment(act, Actor.EQUIPMENT_SLOT.CarriedRight)
+                        local hasWeaponArmed = (wpItem ~= nil and wpItem:isValid() and Weapon.objectIsInstance(wpItem))
                         local hasDrawnSh = (Actor.getStance(act) == Actor.STANCE.Weapon) and shItem and shItem:isValid() and Armor.objectIsInstance(shItem) and (Armor.record(shItem).type == Armor.TYPE.Shield)
                         local isOnShield = hasDrawnSh and (signedLat >= (13.0 * s)) and (zR >= 0.42 and zR <= 0.58)
-                        local isHandLat = (not isOnShield) and (zR > 0.45 and zR <= 0.56) and (latOff >= (10.5 * s) or fwdOff >= (8.5 * s))
+                        local isHandLat = hasWeaponArmed and (not isOnShield) and (zR > 0.45 and zR <= 0.56) and (latOff >= (10.5 * s) or fwdOff >= (8.5 * s))
                         bestZone = (zR >= 0.68) and "HEAD" or (isOnShield and "SHIELD" or ((zR <= 0.45) and "LEGS" or (isHandLat and "HAND (DISARM)" or "TORSO")))
                     end
                 end
@@ -1278,8 +1302,10 @@ local function pm_reportDevHit(kind, targetActor, hitPos, segName, distVal, dmgV
             local leftX, leftY = -math.cos(yawT), math.sin(yawT)
             local leftDot = ((hitPos.x - ap.x) * leftX + (hitPos.y - ap.y) * leftY)
             local halfW = math.max(4.0, math.max(bhx, bhy))
-            if zRatio <= 0.56 and leftDot >= (10.5 * s) then zoneGuess = "LEFTHAND"
-            elseif zRatio <= 0.56 and leftDot <= -(10.5 * s) then zoneGuess = "RIGHTHAND (DISARM)"
+            local tWp = Actor.getEquipment(targetActor, Actor.EQUIPMENT_SLOT.CarriedRight)
+            local tHasWp = (tWp ~= nil and tWp:isValid() and Weapon.objectIsInstance(tWp))
+            if tHasWp and zRatio <= 0.56 and leftDot >= (10.5 * s) then zoneGuess = "LEFTHAND"
+            elseif tHasWp and zRatio <= 0.56 and leftDot <= -(10.5 * s) then zoneGuess = "RIGHTHAND (DISARM)"
             else zoneGuess = "TORSO" end
         end
         boxInfo = string.format(" | Box(%.0f,%.0f)", math.max(bhx, bhy), bhz)
