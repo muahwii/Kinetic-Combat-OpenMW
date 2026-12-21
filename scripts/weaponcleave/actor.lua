@@ -400,7 +400,7 @@ end
 Combat.addOnHitHandler(function(attack)
     if betaFlags.masterModEnabled == false then return end
     if not attack or not attack.successful then return end
-    if attack.isWeaponCleave then return end
+    if attack.isWeaponCleave and not isProcessingCleave then return end
     if not attack.attacker or not attack.attacker:isValid() then return end
     local isPlayerAttacker = types.Player.objectIsInstance(attack.attacker)
     local isNpcAttacker = types.NPC.objectIsInstance(attack.attacker)
@@ -648,7 +648,8 @@ local function onTakeCleaveHit(data)
     if allowAggroLock and not Actor.isDead(self) and data.attacker and data.attacker:isValid() then
         pcall(function()
             local aiIface = require('openmw.interfaces').AI
-            if aiIface and aiIface.startPackage then
+            local curTarget = aiIface and aiIface.getActiveTarget and aiIface.getActiveTarget('Combat') or nil
+            if aiIface and aiIface.startPackage and curTarget ~= data.attacker then
                 aiIface.startPackage({
                     type = 'Combat',
                     target = data.attacker,

@@ -1,4 +1,4 @@
-local pm_arrowDeflect = require('scripts/BodyWeakpoints/arrow_deflect')
+local pm_arrowDeflect = require('scripts.BodyWeakpoints.arrow_deflect')
 local pm_playerZoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local input = require('openmw.input')
 local self = require('openmw.self')
@@ -239,8 +239,8 @@ end
 
 local function canTriggerWeakpointProc()
     local now = core.getRealTime()
-    local cd = getOpt(secGeneral, 'procCooldown', 4.0)
-    local maxPerMin = getOpt(secGeneral, 'maxProcsPerMin', 4)
+    local cd = getOpt(secProcs, 'procCooldown', 4.0)
+    local maxPerMin = getOpt(secProcs, 'maxProcsPerMin', 12)
 
     if (now - lastWeakpointRealTime) < cd then
         return false
@@ -356,7 +356,7 @@ local function applyHeadDebuff(duration, silent)
     if not silent then
         bw_nativeRumble(0.95, 1.0, 260)
         ambient.playSound(HEAD_BLIND_SOUND)
-        bw_showMessage(string.format('Headshot - Concussed! (Blind, -%d Int & Weakness to Normal Weapons for %.1fs)',
+        bw_showMessage(string.format('Headshot - Concussed! (Blind & -%d Int for %.1fs)',
             intPenalty, dur))
     end
 end
@@ -766,12 +766,12 @@ local function pm_applyFootworkExposure(attack)
 end
 local function onHit(attack)
     if not attack or attack.successful == false then return end
+    if not getOpt(secGeneral, 'masterModEnabled', true) then return end
     if not attack.isWeaponCleave and attack.damage and attack.damage.health and attack.damage.health > 0 then bw_nativeRumble(math.min(1.0, 0.20 + attack.damage.health/60.0), math.min(1.0, 0.30 + attack.damage.health/50.0), 95) end
     if attack and attack.isWeaponCleave then return end
     if pm_arrowDeflect.tryDeflect(attack, bw_showMessage, bw_nativeRumble) then return end
     pm_tryTimedParry(attack)
     pm_applyIncomingKineticRulesAndCap(attack)
-    if not getOpt(secGeneral, 'masterModEnabled', true) then return end
     if not getOpt(secGeneral, 'enabled', true) then return end
     if not attack.damage or not attack.damage.health or attack.damage.health <= 0 then
         return
@@ -784,15 +784,20 @@ local function onHit(attack)
             if mZone == 'head' then mZone = 'torso' end
         end
         if mZone == 'head' then
-            headLockoutSwings = getOpt(secGeneral, 'headSwingLockout', 2)
+            headLockoutSwings = math.max(0, math.floor(getOpt(secDebuffs, 'headSwingLockout', 2) + 0.5))
             local rawHeadMultP = getOpt(secDebuffs, 'headDmgMult', 1.75)
             attack.damage.health = attack.damage.health * rawHeadMultP
+        end
+        if pm_isNPCOrCreature(attack.attacker) then
+            local hpCapStat = types.Actor.stats.dynamic.health(self)
+            local hitCap = math.max(1, (hpCapStat and hpCapStat.base) or 1) * 0.45
+            if attack.damage.health > hitCap then attack.damage.health = hitCap end
         end
         return
     end
 
     pm_applyFootworkExposure(attack)
-    local zone = resolveBodyZone(attack)
+    local zone, subZone = resolveBodyZone(attack)
 
     if headLockoutSwings > 0 then
         headLockoutSwings = headLockoutSwings - 1
@@ -807,7 +812,7 @@ local function onHit(attack)
         attack.damage.health = attack.damage.health * getOpt(secDebuffs, 'armDmgMult', 0.85)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + ARM_FATIGUE_BONUS
     elseif zone == 'head' then
-        headLockoutSwings = getOpt(secGeneral, 'headSwingLockout', 2)
+        headLockoutSwings = math.max(0, math.floor(getOpt(secDebuffs, 'headSwingLockout', 2) + 0.5))
         local rawHeadMultP = getOpt(secDebuffs, 'headDmgMult', 1.75); local helmRedP = math.min(0.60, (slotAR or 0) * 0.0075); attack.damage.health = attack.damage.health * (1.0 + ((rawHeadMultP - 1.0) * (1.0 - helmRedP)))
         attack.damage.fatigue = (attack.damage.fatigue or 0) + HEAD_FATIGUE_BONUS
     elseif zone == 'legs' then
@@ -872,6 +877,11 @@ local function onHit(attack)
     if headDebuffTimer > 0 then
         attack.damage.health = attack.damage.health * 1.25
     end
+    if pm_isNPCOrCreature(attack.attacker) then
+        local hpCapStat = types.Actor.stats.dynamic.health(self)
+        local hitCap = math.max(1, (hpCapStat and hpCapStat.base) or 1) * 0.45
+        if attack.damage.health > hitCap then attack.damage.health = hitCap end
+    end
 
     if debugMode then
         bw_showMessage(string.format('[DEBUG] Spot: %s | SlotAR: %.1f (-%.1f dmg) | HeadLock: %d',
@@ -882,7 +892,12 @@ local function onHit(attack)
         return
     end
 
-    local procOk = (zone == 'head') and pm_rollHeadConcussion(attack and attack.damage and attack.damage.health or 0) or rollProcSuccess(zone)
+    local procOk
+    if zone == 'head' then
+        procOk = pm_rollHeadConcussion(attack and attack.damage and attack.damage.health or 0)
+    else
+        procOk = rollProcSuccess(zone)
+    end
     if not canTriggerWeakpointProc() or not procOk then
         bw_playGlanceFeedback(zone, false)
         return
@@ -938,9 +953,9 @@ local debugInterface = {
     end,
     arm = function()
         if tryDisarm() then
-            ui.showMessage('[DEBUG] Arm Hit - Disarmed!')
+            bw_showMessage('[DEBUG] Arm Hit - Disarmed!')
         else
-            ui.showMessage('[DEBUG] Arm Hit - No weapon equipped to drop.')
+            bw_showMessage('[DEBUG] Arm Hit - No weapon equipped to drop.')
         end
     end,
     legs = function()
@@ -1044,7 +1059,9 @@ return {
                 headDebuffTimer = headDebuffTimer,
                 appliedHeadIntDmg = appliedHeadIntDmg,
                 appliedHeadAgiDmg = appliedHeadAgiDmg,
-            pm_partialBlindActive = pm_partialBlindActive,
+                pm_partialBlindActive = pm_partialBlindActive,
+                legRootTimer = legRootTimer,
+                appliedLegSpeedPenalty = appliedLegSpeedPenalty,
             }
         end,
 
@@ -1055,7 +1072,14 @@ return {
             headDebuffTimer = 0
             appliedHeadIntDmg = (data and data.appliedHeadIntDmg) or 0
             appliedHeadAgiDmg = (data and data.appliedHeadAgiDmg) or 0
-        pm_partialBlindActive = (data and data.pm_partialBlindActive) or false
+            pm_partialBlindActive = (data and data.pm_partialBlindActive) or false
+            legRootTimer = (data and data.legRootTimer) or 0
+            appliedLegSpeedPenalty = (data and data.appliedLegSpeedPenalty) or 0
+            if legRootTimer <= 0 and appliedLegSpeedPenalty > 0 then
+                local spd = types.Actor.stats.attributes.speed(self)
+                if spd then spd.modifier = (spd.modifier or 0) + appliedLegSpeedPenalty end
+                appliedLegSpeedPenalty = 0
+            end
             if data and data.headDebuffTimer and data.headDebuffTimer > 0 then
                 applyHeadDebuff(data.headDebuffTimer, true)
             elseif pm_partialBlindActive then

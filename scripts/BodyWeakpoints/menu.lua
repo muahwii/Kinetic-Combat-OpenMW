@@ -54,7 +54,7 @@ I.Settings.registerGroup({
         { key = 'headIntPenalty', renderer = 'number', name = 'Concussion Intelligence Drain', description = 'Temporary Intelligence reduction applied during a headshot concussion.', default = 15, argument = { integer = true, min = 0, max = 100 } },
         { key = 'headDuration', renderer = 'number', name = 'Concussion Duration (s)', description = 'Duration in seconds of headshot concussion vision blur and stat drain.', default = 2.5, argument = { min = 1.0, max = 20.0 } },
         { key = 'headBlindAlpha', renderer = 'number', name = 'Concussion Vision Blur Opacity', description = 'Screen vignette opacity (0.0 to 1.0) during a headshot concussion.', default = 0.55, argument = { min = 0.0, max = 1.0 } },
-        { key = 'headSwingLockout', renderer = 'number', name = 'Concussion Swing Lockout (s)', description = 'Brief attack recovery stagger applied when concussed by a heavy head blow.', default = 0.65, argument = { min = 0.0, max = 3.0 } },
+        { key = 'headSwingLockout', renderer = 'number', name = 'Concussion Headshot Lockout (Swings)', description = 'Number of consecutive hits blocked from triggering another headshot right after a head blow.', default = 2, argument = { integer = true, min = 0, max = 10 } },
     },
 })
 
@@ -69,6 +69,7 @@ local genSec    = storage.playerSection('SettingsBodyWeakpointsGeneral')
 local procSec   = storage.playerSection('SettingsBodyWeakpointsProcs')
 local debuffSec = storage.playerSection('SettingsBodyWeakpointsDebuffs')
 local cleaveSec = storage.playerSection('SettingsWeaponCleave')
+local betaSec   = storage.playerSection('SettingsKineticBeta')
 
 genSec:subscribe(require('openmw.async'):callback(function(_, key)
     if key ~= 'combatPreset' then return end
@@ -81,5 +82,5 @@ genSec:subscribe(require('openmw.async'):callback(function(_, key)
     procSec:set('legProcChance', p.legProcChance)
     cleaveSec:set('damageDecay', p.damageDecay)
     cleaveSec:set('sweetSpotScale', p.sweetSpotScale)
-    cleaveSec:set('momentumDmgPct', p.momentumDmgPct)
+    betaSec:set('momentumDmgPct', p.momentumDmgPct)
 end))

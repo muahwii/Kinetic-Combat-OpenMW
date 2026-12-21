@@ -59,8 +59,15 @@ end
 
 local function onApplySwingDrag(data)
     if not data or not data.player or not data.player:isValid() then return end
-    local spellId = getDragSpell(data.extraHits or 1, data.slowPerStack)
-    if spellId then data.player:sendEvent('WeaponCleave_ReceiveDrag', { spellId = spellId }) end
+    local stacks = math.min(4, math.max(1, data.extraHits or 1))
+    local slowAmount = math.max(0, math.floor(stacks * (data.slowPerStack or 12)))
+    if slowAmount <= 0 then return end
+    local spellId = getDragSpell(stacks, data.slowPerStack)
+    data.player:sendEvent('WeaponCleave_ReceiveDrag', {
+        spellId = spellId,
+        slowAmount = slowAmount,
+        duration = 1.0,
+    })
 end
 
 local function onApplyTraumaSpell(data)
@@ -73,7 +80,6 @@ local function spawnHitReactionSparks(pos, scale)
     if not pos or not world.vfx or type(world.vfx.spawn) ~= 'function' then return end
     local s = scale or 0.75
     pcall(world.vfx.spawn, 'meshes\\e\\magic_hit_dst.nif', pos, { scale = s * 0.55 })
-    pcall(world.vfx.spawn, 'meshes\\e\\magic_area_shock.nif', pos + util.vector3(0, 0, 4), { scale = s * 0.35 })
 end
 
 local function onKineticFX(data)

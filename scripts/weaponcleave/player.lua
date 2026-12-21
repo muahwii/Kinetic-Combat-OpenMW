@@ -40,6 +40,14 @@ end
 local pm_slipCounterUntil = 0
 local pm_slipCooldownUntil = 0
 local pm_enemySwingTracker = {}
+local riposteExpiresAt = 0
+local pm_momentumStacks = 0
+local pm_stingDuration = 0.16
+local pm_lastClashTime = -10
+local pm_lastSwingEndTime = -10
+local pm_rayIgnoreList = nil
+local pm_rayOpts = nil
+local pm_fatigueSprintLocked = false
 
 local function pm_sendKineticFX(pos, fxType, hitstop)
     core.sendGlobalEvent('PM_KineticFX', {
@@ -1071,12 +1079,17 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
     end
 end
 
-local pm_fatigueSprintLocked = false
 local pm_stanceSprintLockUntil = 0
 
 local function onUpdate(dt)
-    if genSettings:get('masterModEnabled') == false then if activeSwing then finishSwing() end; return end
     local now = core.getSimulationTime()
+    if genSettings:get('masterModEnabled') == false then
+        if activeSwing then finishSwing() end
+        pm_clearWeaponBurden()
+        pm_syncBetaFlagsToActors(now)
+        return
+    end
+    pm_checkPresetsAndMaintenance(now)
     local inWeaponStance = (Actor.getStance(self) == Actor.STANCE.Weapon)
 
     if inWeaponStance ~= wasInWeaponStance then
@@ -1197,7 +1210,6 @@ local function onUpdate(dt)
         end
     end
 
-    pm_checkPresetsAndMaintenance(now)
     if not activeSwing then return end
     if not activeSwing.hasFirstTarget and pm_checkWallStrike(activeSwing) then
         activeSwing.wallHit = true
@@ -1251,8 +1263,6 @@ local function onUpdate(dt)
     pm_processSwingHits(hits, currYaw, prevYaw)
 end
 
-
-local riposteExpiresAt = 0
 
 consumeRiposteMult = function()
     local now = core.getSimulationTime()
