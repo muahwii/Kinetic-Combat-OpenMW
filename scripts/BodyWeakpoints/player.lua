@@ -8,6 +8,7 @@ local core = require('openmw.core')
 local L = core.l10n('PrecisionAndMomentum')
 local ui = require('openmw.ui')
 local ambient = require('openmw.ambient')
+local animation = require('openmw.animation')
 local camera = require('openmw.camera')
 local storage = require('openmw.storage')
 local I = require('openmw.interfaces')
@@ -766,6 +767,80 @@ local function pm_applyFootworkExposure(attack)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
     end
 end
+local function pm_tryDirectionalShieldBlock(attack, zone)
+    if not attack or not attack.attacker or not attack.attacker:isValid() then return false end
+    if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic then return false end
+    if types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then return false end
+
+    local pShield = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+    if not pShield or not pShield:isValid() or not types.Armor.objectIsInstance(pShield) then return false end
+    local shRec = types.Armor.record(pShield)
+    if not shRec or shRec.type ~= types.Armor.TYPE.Shield then return false end
+
+    -- Horizontal front shield arc check (~63 degree half-cone)
+    local dx = attack.attacker.position.x - self.position.x
+    local dy = attack.attacker.position.y - self.position.y
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist <= 0.001 then return false end
+    local yaw = self.rotation:getYaw()
+    local fwdDot = (dx * math.sin(yaw) + dy * math.cos(yaw)) / dist
+    if fwdDot < 0.45 then return false end
+
+    -- Vertical pitch matching: look up (pitch <= -0.15) for headshots, look down (pitch >= 0.15) for legs
+    local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
+    local aimedMatch = false
+    if zone == 'head' then
+        aimedMatch = (pitch <= -0.15)
+    elseif zone == 'legs' then
+        aimedMatch = (pitch >= 0.15)
+    else
+        aimedMatch = (pitch >= -0.36 and pitch <= 0.36)
+    end
+    if not aimedMatch then return false end
+
+    -- Static skill-based block chance (100% for aimed arrow/bolt intercepts, 25%-92% for melee)
+    local isRanged = (attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Ranged) or (attack.ammo ~= nil)
+    if not isRanged and attack.weapon and attack.weapon:isValid() and types.Weapon.objectIsInstance(attack.weapon) then
+        local wt = types.Weapon.record(attack.weapon).type
+        isRanged = (wt == types.Weapon.TYPE.MarksmanBow or wt == types.Weapon.TYPE.MarksmanCrossbow or wt == types.Weapon.TYPE.MarksmanThrown)
+    end
+
+    local blkSkill = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
+    local fat = types.Actor.stats.dynamic.fatigue(self)
+    local fatRatio = (fat and fat.base and fat.base > 0) and math.max(0.25, math.min(1.0, fat.current / fat.base)) or 1.0
+    local shAR = shRec.baseArmor or 15
+    local blockChance = isRanged and 100.0 or math.max(25.0, math.min(92.0, (25.0 + (blkSkill * 0.65) + (shAR * 0.10)) * (0.65 + 0.35 * fatRatio)))
+    if (math.random() * 100.0) > blockChance then
+        return false
+    end
+
+    -- Absorb hit onto shield (drain fatigue instead of health, zero vanilla block animation lock)
+    local rawDmg = (attack.damage and attack.damage.health) or 10
+    local stamCost = math.max(3, math.floor(rawDmg * math.max(0.25, 0.85 - (blkSkill * 0.005)) + 0.5))
+    if fat then
+        fat.current = math.max(0, fat.current - stamCost)
+    end
+
+    attack.successful = false
+    if attack.damage then
+        attack.damage.health = 0
+        attack.damage.fatigue = 0
+    end
+
+    pcall(animation.cancel, self, 'shield')
+    local blockZ = (zone == 'head') and 118 or ((zone == 'legs') and 42 or 88)
+    local fxPos = self.position + util.vector3(math.sin(yaw) * 32, math.cos(yaw) * 32, blockZ)
+    core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = false })
+    pcall(ambient.playSound, isRanged and 'Light Armor Hit' or 'Heavy Armor Hit', { volume = 0.85, pitch = isRanged and 1.25 or 1.05 })
+    bw_nativeRumble(0.55, 0.65, 85)
+    bw_glancePitch = (zone == 'head') and -0.020 or -0.012
+    bw_glanceRoll = 0.018
+    if camera and camera.setExtraPitch and camera.setExtraRoll then
+        camera.setExtraPitch(bw_glancePitch)
+        camera.setExtraRoll(bw_glanceRoll)
+    end
+    return true
+end
 local function onHit(attack)
     if not attack or attack.successful == false then return end
     if not getOpt(secGeneral, 'masterModEnabled', true) then return end
@@ -800,6 +875,9 @@ local function onHit(attack)
 
     pm_applyFootworkExposure(attack)
     local zone, subZone = resolveBodyZone(attack)
+    if pm_tryDirectionalShieldBlock(attack, zone) then
+        return
+    end
 
     if headLockoutSwings > 0 then
         headLockoutSwings = headLockoutSwings - 1
@@ -986,6 +1064,7 @@ return {
                 camera.setExtraRoll(bw_glanceRoll)
             end
             onParryFrameUpdate()
+            if pm_playerHasShield() then pcall(animation.cancel, self, 'shield') end
             pm_arrowDeflect.update(dt)
             if legRootTimer > 0 then
                 legRootTimer = legRootTimer - math.max(0, dt or 0)
