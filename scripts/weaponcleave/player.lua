@@ -1223,7 +1223,7 @@ local function pm_updateDevReticleScanner(now)
                         bestD, bestAct, bHx, bHy, bHz = proj, act, hx, hy, hz
                         local zR = math.max(0.0, math.min(1.0, (pt.z - ap.z) / math.max(1.0, fullH)))
                         bestZPct = math.floor(zR * 100 + 0.5)
-                        bestZone = (zR >= 0.74) and "HEAD" or ((zR <= 0.48) and "LEGS" or "TORSO/ARM")
+                        bestZone = (zR >= 0.74) and "HEAD" or ((zR <= 0.48) and "LEGS" or ((zR <= 0.60 and math.sqrt((pt.x - ap.x)^2 + (pt.y - ap.y)^2) >= (math.max(hx, hy) * 0.55)) and "HAND (DISARM)" or "TORSO"))
                     end
                 end
             end
@@ -1271,8 +1271,8 @@ local function pm_reportDevHit(kind, targetActor, hitPos, segName, distVal, dmgV
             local leftX, leftY = -math.cos(yawT), math.sin(yawT)
             local leftDot = ((hitPos.x - ap.x) * leftX + (hitPos.y - ap.y) * leftY)
             local halfW = math.max(4.0, math.max(bhx, bhy))
-            if leftDot >= (halfW * 0.42) then zoneGuess = "LEFTARM"
-            elseif leftDot <= -(halfW * 0.42) then zoneGuess = "RIGHTARM"
+            if zRatio <= 0.60 and leftDot >= (halfW * 0.55) then zoneGuess = "LEFTHAND"
+            elseif zRatio <= 0.60 and leftDot <= -(halfW * 0.55) then zoneGuess = "RIGHTHAND (DISARM)"
             else zoneGuess = "TORSO" end
         end
         boxInfo = string.format(" | Box(%.0f,%.0f)", math.max(bhx, bhy), bhz)
