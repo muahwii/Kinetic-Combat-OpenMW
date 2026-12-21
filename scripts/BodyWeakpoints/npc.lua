@@ -489,7 +489,7 @@ local function onHit(attack)
         if hasSh then
             local atkPitch = (attack.attacker and attack.attacker.rotation) and attack.attacker.rotation:getPitch() or 0
             local zDiff = ((attack.attacker and attack.attacker.position and attack.attacker.position.z) or 0) - (self.position.z or 0)
-            local hitExposedLegs = (zone == 'legs') or (atkPitch > 0.18)
+            local hitExposedLegs = (zone == 'legs')
             local hitJumpHead = (zone == 'head') and (zDiff >= 16 or atkPitch < -0.22)
             if hitExposedLegs or hitJumpHead then
                 local baseRestore = 10
