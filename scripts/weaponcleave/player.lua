@@ -1121,6 +1121,11 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
         end
 
         if (dmg or 0) >= 18 then pm_nativeShockwave(pm_getVrHandYaw and pm_getVrHandYaw() or self.rotation:getYaw(), 780, 160) end
+        local hitPitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch()
+        local hitCp = math.cos(hitPitch)
+        local hitDir = util.vector3(math.sin(currYaw) * hitCp, math.cos(currYaw) * hitCp, -math.sin(hitPitch))
+        local hitDist = math.max(24.0, entry.dist or activeSwing.maxRange or 90.0)
+        local swingHitPos = self.position + util.vector3(0, 0, 114.0) + (hitDir * hitDist)
         pm_nativeRumble(math.min(1.0, 0.25 + (dmg or 10)/70.0), math.min(1.0, 0.35 + (dmg or 10)/60.0), 110); entry.actor:sendEvent('WeaponCleave_TakeHit', {
             attacker = self,
             weapon = (activeSwing.weapon and activeSwing.weapon:isValid()) and activeSwing.weapon or nil,
@@ -1131,6 +1136,7 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             nonLethal = nonLethal,
             momentumStacks = pm_momentumStacks,
             isHandleHit = isHandleHit,
+            hitPos = swingHitPos,
         })
         if singleTargetDrag then
             finishSwing()
@@ -1216,7 +1222,7 @@ local function pm_updateProjectileHitbox(weapon, now)
             local holdDur = now - projWindupStart
             local charge = (rec.type == Weapon.TYPE.MarksmanCrossbow) and 1.0 or math.min(1.0, math.max(0.35, holdDur / 0.85))
             local yaw = self.rotation:getYaw()
-            local pitch = self.rotation:getPitch()
+            local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch()
             local cp = math.cos(pitch)
             local dir = util.vector3(math.sin(yaw) * cp, math.cos(yaw) * cp, -math.sin(pitch)):normalize()
             local eye = self.position + util.vector3(0, 0, 110) + (dir * 24)
@@ -1302,6 +1308,7 @@ local function onUpdate(dt)
         return
     end
     pm_checkPresetsAndMaintenance(now)
+    if camera and camera.getPitch then local cpVal = camera.getPitch(); if math.abs(cpVal - (pm_lastSyncedPitch or 999)) >= 0.03 then pm_lastSyncedPitch = cpVal; for _, act in ipairs(nearby.actors) do if act:isValid() and act.id ~= self.id then act:sendEvent('PM_SyncPlayerPitch', { pitch = cpVal }) end end end end
     local inWeaponStance = (Actor.getStance(self) == Actor.STANCE.Weapon)
 
     if inWeaponStance ~= wasInWeaponStance then
@@ -1445,7 +1452,7 @@ local function onUpdate(dt)
     local genSwing = (activeSwing.weapon and activeSwing.weapon:isValid() and PM_GENERATED_HITBOXES) and PM_GENERATED_HITBOXES[string.lower(tostring(activeSwing.weapon.recordId or ''))] or nil
     local coneCos = (genSwing and genSwing.coneCos) or getSetting('bladeArcCos', 0.88)
     local currYaw = self.rotation:getYaw()
-    local currPitch = self.rotation:getPitch()
+    local currPitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch()
     if math.abs(currPitch or 0) >= 0.36 then
         coneCos = math.max(coneCos, 0.95)
     end

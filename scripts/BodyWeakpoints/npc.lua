@@ -3,6 +3,7 @@ local pm_traumaTimers = { weapon_arm = 0, shield_arm = 0, leg = 0, head = 0 }
 local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
 local pm_prevHpTrack = nil
 local pm_hesitateTimer = 0
+local pm_playerCameraPitch = nil
 local self = require('openmw.self')
 local types = require('openmw.types')
 local util = require('openmw.util')
@@ -322,10 +323,10 @@ local function resolveBodyZone(attack)
     else
         local atk = attack and attack.attacker or nil
         if atk and atk:isValid() then
-            local _, _, atkHeight = pm_getNpcCompactBounds(atk)
-            local eyePos = atk.position + util.vector3(0, 0, atkHeight * 0.88)
+            local eyeZ = types.Player.objectIsInstance(atk) and 114.0 or (select(3, pm_getNpcCompactBounds(atk)) * 0.88)
+            local eyePos = atk.position + util.vector3(0, 0, eyeZ)
             local atkYaw = atk.rotation:getYaw()
-            local pitch = atk.rotation:getPitch()
+            local pitch = (types.Player.objectIsInstance(atk) and pm_playerCameraPitch) or atk.rotation:getPitch()
             local cp = math.cos(pitch)
             local aimDir = util.vector3(math.sin(atkYaw) * cp, math.cos(atkYaw) * cp, -math.sin(pitch))
 
