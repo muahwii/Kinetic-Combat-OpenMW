@@ -1180,7 +1180,7 @@ local function pm_drawTarget3DBoxAndZones(targetAct, bHx, bHy, bHz, announce)
         end
     end
     local headZ = ap.z + (fullH * 0.68)
-    local legsZ = ap.z + (fullH * 0.48)
+    local legsZ = ap.z + (fullH * 0.46)
     for _, sx in ipairs({ -bHx, bHx }) do
         for _, sy in ipairs({ -bHy, bHy }) do
             pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, headZ), 'shield_skim', false)
@@ -1226,8 +1226,8 @@ local function pm_updateDevReticleScanner(now)
                         local yawT = act.rotation:getYaw()
                         local lX, lY = -math.cos(yawT), math.sin(yawT)
                         local latOff = math.abs((pt.x - ap.x) * lX + (pt.y - ap.y) * lY)
-                        local isHandLat = (zR > 0.48 and zR <= 0.58 and latOff >= (math.max(hx, hy) * 0.68))
-                        bestZone = (zR >= 0.68) and "HEAD" or ((zR <= 0.48) and "LEGS" or (isHandLat and "HAND (DISARM)" or "TORSO"))
+                        local isHandLat = (zR > 0.46 and zR <= 0.64 and latOff >= (math.max(hx, hy) * 0.44))
+                        bestZone = (zR >= 0.68) and "HEAD" or ((zR <= 0.46) and "LEGS" or (isHandLat and "HAND (DISARM)" or "TORSO"))
                     end
                 end
             end
@@ -1268,15 +1268,15 @@ local function pm_reportDevHit(kind, targetActor, hitPos, segName, distVal, dmgV
         zPctStr = string.format(" Z%%=%d%%", math.floor(zRatio * 100 + 0.5))
         if zRatio >= 0.68 then
             zoneGuess = "HEAD"
-        elseif zRatio <= 0.48 then
+        elseif zRatio <= 0.46 then
             zoneGuess = "LEGS"
         else
             local yawT = targetActor.rotation:getYaw()
             local leftX, leftY = -math.cos(yawT), math.sin(yawT)
             local leftDot = ((hitPos.x - ap.x) * leftX + (hitPos.y - ap.y) * leftY)
             local halfW = math.max(4.0, math.max(bhx, bhy))
-            if zRatio <= 0.58 and leftDot >= (halfW * 0.68) then zoneGuess = "LEFTHAND"
-            elseif zRatio <= 0.58 and leftDot <= -(halfW * 0.68) then zoneGuess = "RIGHTHAND (DISARM)"
+            if zRatio <= 0.64 and leftDot >= (halfW * 0.44) then zoneGuess = "LEFTHAND"
+            elseif zRatio <= 0.64 and leftDot <= -(halfW * 0.44) then zoneGuess = "RIGHTHAND (DISARM)"
             else zoneGuess = "TORSO" end
         end
         boxInfo = string.format(" | Box(%.0f,%.0f)", math.max(bhx, bhy), bhz)

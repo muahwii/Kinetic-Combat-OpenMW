@@ -491,9 +491,9 @@ local function resolveBodyZone(attack)
         else
             if zRatio >= 0.68 then
                 return 'head', 'head'
-            elseif zRatio <= 0.48 then
+            elseif zRatio <= 0.46 then
                 return 'legs', 'legs'
-            elseif zRatio > 0.48 and zRatio <= 0.58 and lateralDist >= (halfWidth * 0.68) then
+            elseif zRatio > 0.46 and zRatio <= 0.64 and lateralDist >= (halfWidth * 0.44) then
                 return 'arm', armSide
             end
             return 'torso', 'torso'
