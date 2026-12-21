@@ -387,6 +387,63 @@ local okGenHb, PM_GENERATED_HITBOXES = pcall(require, 'scripts.weaponcleave.weap
 if not okGenHb or type(PM_GENERATED_HITBOXES) ~= 'table' then
     PM_GENERATED_HITBOXES = {}
 end
+local WEAPON_SEGMENT_PROFILES = {
+    [Weapon.TYPE.ShortBladeOneHand] = {
+        hiltMax = 0.22, tipMin = 0.78,
+        hiltDmg = 0.55, hiltFatigue = 14, hiltPush = 24.0, hiltPoise = 16,
+        midDmg  = 1.02, midFatigue  = 2,  midPen   = 0.0,
+        tipDmg  = 1.24, tipFatigue  = 8,  tipPen   = 0.22,
+    },
+    [Weapon.TYPE.LongBladeOneHand] = {
+        hiltMax = 0.26, tipMin = 0.74,
+        hiltDmg = 0.52, hiltFatigue = 18, hiltPush = 30.0, hiltPoise = 20,
+        midDmg  = 1.00, midFatigue  = 4,  midPen   = 0.0,
+        tipDmg  = 1.20, tipFatigue  = 10, tipPen   = 0.16,
+    },
+    [Weapon.TYPE.LongBladeTwoHand] = {
+        hiltMax = 0.28, tipMin = 0.70,
+        hiltDmg = 0.50, hiltFatigue = 24, hiltPush = 40.0, hiltPoise = 28,
+        midDmg  = 0.96, midFatigue  = 6,  midPen   = 0.05,
+        tipDmg  = 1.22, tipFatigue  = 12, tipPen   = 0.18,
+    },
+    [Weapon.TYPE.AxeOneHand] = {
+        hiltMax = 0.32, tipMin = 0.74,
+        hiltDmg = 0.50, hiltFatigue = 18, hiltPush = 30.0, hiltPoise = 22,
+        midDmg  = 0.74, midFatigue  = 10, midPen   = 0.05,
+        tipDmg  = 1.26, tipFatigue  = 12, tipPen   = 0.24,
+    },
+    [Weapon.TYPE.AxeTwoHand] = {
+        hiltMax = 0.35, tipMin = 0.72,
+        hiltDmg = 0.50, hiltFatigue = 24, hiltPush = 42.0, hiltPoise = 30,
+        midDmg  = 0.68, midFatigue  = 14, midPen   = 0.08,
+        tipDmg  = 1.28, tipFatigue  = 14, tipPen   = 0.30,
+    },
+    [Weapon.TYPE.BluntOneHand] = {
+        hiltMax = 0.30, tipMin = 0.72,
+        hiltDmg = 0.52, hiltFatigue = 20, hiltPush = 32.0, hiltPoise = 24,
+        midDmg  = 0.76, midFatigue  = 12, midPen   = 0.10,
+        tipDmg  = 1.24, tipFatigue  = 16, tipPen   = 0.28,
+    },
+    [Weapon.TYPE.BluntTwoClose] = {
+        hiltMax = 0.35, tipMin = 0.70,
+        hiltDmg = 0.50, hiltFatigue = 26, hiltPush = 44.0, hiltPoise = 32,
+        midDmg  = 0.65, midFatigue  = 16, midPen   = 0.12,
+        tipDmg  = 1.28, tipFatigue  = 20, tipPen   = 0.35,
+    },
+    [Weapon.TYPE.BluntTwoWide] = {
+        hiltMax = 0.25, tipMin = 0.75,
+        hiltDmg = 0.55, hiltFatigue = 22, hiltPush = 38.0, hiltPoise = 26,
+        midDmg  = 0.96, midFatigue  = 16, midPen   = 0.05,
+        tipDmg  = 1.16, tipFatigue  = 24, tipPen   = 0.12,
+    },
+    [Weapon.TYPE.SpearTwoWide] = {
+        hiltMax = 0.32, tipMin = 0.78,
+        hiltDmg = 0.50, hiltFatigue = 22, hiltPush = 40.0, hiltPoise = 28,
+        midDmg  = 0.60, midFatigue  = 14, midPen   = 0.05,
+        tipDmg  = 1.30, tipFatigue  = 14, tipPen   = 0.25,
+    },
+}
+
 local pm_dynamicHitboxCache = {}
 local function pm_getCustomHitbox(weapon)
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return nil end
@@ -446,62 +503,6 @@ local function pm_getCustomHitbox(weapon)
     if recId ~= '' then pm_dynamicHitboxCache[recId] = out end
     return out
 end
-local WEAPON_SEGMENT_PROFILES = {
-    [Weapon.TYPE.ShortBladeOneHand] = {
-        hiltMax = 0.22, tipMin = 0.78,
-        hiltDmg = 0.55, hiltFatigue = 14, hiltPush = 24.0, hiltPoise = 16,
-        midDmg  = 1.02, midFatigue  = 2,  midPen   = 0.0,
-        tipDmg  = 1.24, tipFatigue  = 8,  tipPen   = 0.22,
-    },
-    [Weapon.TYPE.LongBladeOneHand] = {
-        hiltMax = 0.26, tipMin = 0.74,
-        hiltDmg = 0.52, hiltFatigue = 18, hiltPush = 30.0, hiltPoise = 20,
-        midDmg  = 1.00, midFatigue  = 4,  midPen   = 0.0,
-        tipDmg  = 1.20, tipFatigue  = 10, tipPen   = 0.16,
-    },
-    [Weapon.TYPE.LongBladeTwoHand] = {
-        hiltMax = 0.28, tipMin = 0.70,
-        hiltDmg = 0.50, hiltFatigue = 24, hiltPush = 40.0, hiltPoise = 28,
-        midDmg  = 0.96, midFatigue  = 6,  midPen   = 0.05,
-        tipDmg  = 1.22, tipFatigue  = 12, tipPen   = 0.18,
-    },
-    [Weapon.TYPE.AxeOneHand] = {
-        hiltMax = 0.32, tipMin = 0.74,
-        hiltDmg = 0.50, hiltFatigue = 18, hiltPush = 30.0, hiltPoise = 22,
-        midDmg  = 0.74, midFatigue  = 10, midPen   = 0.05,
-        tipDmg  = 1.26, tipFatigue  = 12, tipPen   = 0.24,
-    },
-    [Weapon.TYPE.AxeTwoHand] = {
-        hiltMax = 0.35, tipMin = 0.72,
-        hiltDmg = 0.50, hiltFatigue = 24, hiltPush = 42.0, hiltPoise = 30,
-        midDmg  = 0.68, midFatigue  = 14, midPen   = 0.08,
-        tipDmg  = 1.28, tipFatigue  = 14, tipPen   = 0.30,
-    },
-    [Weapon.TYPE.BluntOneHand] = {
-        hiltMax = 0.30, tipMin = 0.72,
-        hiltDmg = 0.52, hiltFatigue = 20, hiltPush = 32.0, hiltPoise = 24,
-        midDmg  = 0.76, midFatigue  = 12, midPen   = 0.10,
-        tipDmg  = 1.24, tipFatigue  = 16, tipPen   = 0.28,
-    },
-    [Weapon.TYPE.BluntTwoClose] = {
-        hiltMax = 0.35, tipMin = 0.70,
-        hiltDmg = 0.50, hiltFatigue = 26, hiltPush = 44.0, hiltPoise = 32,
-        midDmg  = 0.65, midFatigue  = 16, midPen   = 0.12,
-        tipDmg  = 1.28, tipFatigue  = 20, tipPen   = 0.35,
-    },
-    [Weapon.TYPE.BluntTwoWide] = {
-        hiltMax = 0.25, tipMin = 0.75,
-        hiltDmg = 0.55, hiltFatigue = 22, hiltPush = 38.0, hiltPoise = 26,
-        midDmg  = 0.96, midFatigue  = 16, midPen   = 0.05,
-        tipDmg  = 1.16, tipFatigue  = 24, tipPen   = 0.12,
-    },
-    [Weapon.TYPE.SpearTwoWide] = {
-        hiltMax = 0.32, tipMin = 0.78,
-        hiltDmg = 0.50, hiltFatigue = 22, hiltPush = 40.0, hiltPoise = 28,
-        midDmg  = 0.60, midFatigue  = 14, midPen   = 0.05,
-        tipDmg  = 1.30, tipFatigue  = 14, tipPen   = 0.25,
-    },
-}
 
 local function getSweetSpotProfile(weapon, dist, maxRange, isFirstTarget)
     if not getSetting('sweetSpotsEnabled', true) then
