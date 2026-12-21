@@ -797,9 +797,9 @@ end
 
 local function pm_updateOblivionShieldRaise(dt)
     local hasShield = pm_playerHasShield()
-    local inWeapon = (types.Actor.getStance(self) == types.Actor.STANCE.Weapon)
+    local notCasting = (types.Actor.getStance(self) ~= types.Actor.STANCE.Spell)
     local isAttacking = input.isActionPressed(input.ACTION.Use)
-    local wantRaise = hasShield and inWeapon and (not isAttacking) and pm_isShieldRaisePressed()
+    local wantRaise = hasShield and notCasting and (not isAttacking) and pm_isShieldRaisePressed()
 
     if wantRaise then
         if not pm_shieldRaiseActive then
@@ -863,7 +863,7 @@ end
 local function pm_tryDirectionalShieldBlock(attack, zone)
     if not attack or not attack.attacker or not attack.attacker:isValid() then return false end
     if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic then return false end
-    if types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then return false end
+    if types.Actor.getStance(self) == types.Actor.STANCE.Spell then return false end
 
     local pShield = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
     if not pShield or not pShield:isValid() or not types.Armor.objectIsInstance(pShield) then return false end
