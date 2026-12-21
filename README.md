@@ -1,36 +1,17 @@
-# Precision & Momentum: Kinetic Combat & Hitbox Overhaul (v1.15.6)
+# Precision & Momentum: True 3D Combat Overhaul (v2.0.0)
 
-**For OpenMW 0.50 / 0.51 / 0.52+** *(if you're on OpenMW 0.49, grab the 0.49 backport from my Nexus profile instead so it doesn't throw Lua errors).*
+**For OpenMW 0.50 / 0.51 / 0.52+** *(pure Lua via `.omwscripts` with zero `.esp` edits — compatible out of the box with Tamriel Rebuilt, Project Cyrodiil, SHotN, and modded weapons/armor).*
 
-This is a pure-Lua combat overhaul for OpenMW that adds 3D weapon hitboxes, multi-target cleave, sweet spots, poise breaks, blade clashes, arrow deflecting, lingering concussion injuries, and optional enemy combat spacing. Everything runs through `.omwscripts` with **no `.esp` edits**, so it works out of the box with Tamriel Rebuilt, Project Cyrodiil, SHotN, and modded weapons.
-
----
-
-## What It Does
-
-* **3D Hitboxes, Cleave & Chop Geometry:** Swings trace real 3D arcs with wall and floor collision checks so you don't hit through walls, while wide swings cleave multiple enemies (with ally-safe cleave protection in active fights). Strikes in the final **25%** of a swing window taper into grazing hits, and pitching sharply upward or downward tightens your horizontal sweep into a vertical chop cone so narrow corridors don't constantly clank walls.
-* **Sweet Spots & Haft Shoves:** Hitting with the sweet spot of your weapon deals bonus armor crush. Getting crowded inside a long weapon's minimum reach turns your swing into a haft shove that knocks enemies back and crushes them against walls.
-* **Swing, Stance & Stamina Commitment:** Sprinting is subtly suppressed during active melee swings, weapon-draw/sheathe stance transitions (`0.35s`), and below **15% Fatigue** (along with a `+15%` exhausted swing recovery drag), while keeping normal walking and strafing completely free.
-* **Momentum, Poise & Blade Clashes:** Chaining clean hits builds momentum stacks and breaks enemy poise. Swinging at the same time as an enemy clashes blades with sparks and recoil.
-* **Locational Hits, Concussions & Armor Denting:** Headshots, limb trauma, shield-rim bypass angles, stowed shields blocking rear hits, and progressive armor denting. Headshot concussions use a **10% base proc chance** plus a **heavy-hit and cumulative trauma threshold** scaled down by **Block skill** and **helmet armor rating** (capped at **95% reduction** so there's always a 5% risk floor), causing a brief acute stun followed by a lingering **40% partial blind** until you heal, rest, or pray at a shrine.
-* **Arrow Slicing & Catching:** Swing your weapon or use unarmed to slice or catch incoming arrows mid-air.
-
----
+## Core Systems
+- **Exact Center-Crosshair 3D Ray & Capsule Hitboxes:** Swings trace directly along your center-screen camera ray in 1st-person and 3rd-person (`-89°` overhead to `+89°` underfoot) with world-geometry collision checks, multi-target cleave carry-through, late-arc grazing falloff, and indoor horizontal wall clanks that reward vertical chops and thrusts.
+- **Dynamic Equipment & Creature 3D Hitboxes:** Equipped shields, pauldrons, cuirasses, helmets, and oversized creatures dynamically expand physical 3D hit volumes (`1.0s` TTL cached for high FPS).
+- **Planted-Feet Shield Raise (`V`), Shield Bash & Rim Skims:** Holding **`V`** plants your feet in an active mid-guard stance (`1.0s` cooldown on release), pressing **Attack while holding `V`** performs a close-quarters **Shield Bash**, simultaneous multi-enemy strikes break your guard/poise, and overhead or edge blows skim off shield rims for partial glancing damage.
+- **Dynamic 3-Segment Sweet Spots & Haft Shoves:** Every melee weapon dynamically computes `hilt`, `mid`, and `tip` sweet-spot ratios from its own stats and bounding box; point-blank strikes inside long reach land as wall-crushing haft shoves.
+- **Locational Weakpoints, Concussions & Armor Durability:** Headshots, limb trauma, progressive armor denting tied to real item durability (`itemData.condition` cleared on Armorer hammer repair), and two-stage concussion injuries mitigated by Block skill and helmet AR.
+- **Equalized Combat Skill Progression & Dev Mode (`F8`):** Melee weapon skills and Block level at a steady `0.42` XP pace (`0.85s` throttle), and pressing **`F8`** toggles live 3D hit coordinates (`X, Y, Z`, `Z%`, segment, and weakpoint zone).
 
 ## Install
-
 1. Drop the folder into your OpenMW mods directory (or install through MO2).
-2. Add the folder path to your `openmw.cfg` as a `data="..."` line.
-3. Check `PrecisionAndMomentum.omwscripts` in the OpenMW Launcher under **Data Files**.
-4. Tweak or disable any feature in-game under **Options -> Scripts -> Precision and Momentum**.
-
----
-
-## Latest Update (v1.15.6)
-
-* Reworked headshot concussions to a 10% base proc chance plus a heavy-hit and cumulative head-trauma threshold (scaled with Max HP), mitigated by Block skill (stronger with a shield) and helmet armor rating up to a 95% cap.
-* Updated concussions into a two-stage injury: brief acute full blindness on impact transitioning into a lingering 40% partial blindness until healed, rested, or cleansed at a shrine (with a 6s post-cure grace cooldown).
-* Added subtle swing commitment that suppresses sprinting strictly during active melee swing wind-up, release, and weapon-draw/sheathe stance transitions without locking walking or strafing.
-* Added fatigue-gated sprint lockout and +15% swing recovery drag when Fatigue drops below 15% until stamina recovers above 20%.
-* Added late-arc grazing falloff (75% damage/stagger in the final 25% of a swing window) and automatic vertical chop cones when pitching sharply upward or downward.
-* Fixed 10 stability and balance bugs across NPC helmet headshot scaling, directional/elevation damage application, disarm/weapon-pickup imports, 1H ally cleave checks, and Creature animation checks.
+2. Add the folder path to `openmw.cfg` as a `data="..."` entry.
+3. Enable `PrecisionAndMomentum.omwscripts` under **Data Files** in the OpenMW Launcher.
+4. Configure any setting in-game under **Options -> Scripts -> Precision and Momentum**.
