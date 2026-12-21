@@ -757,6 +757,7 @@ local function onCleaveTrigger(data)
     if dmg <= 0 then return end
 
     pendingRelease = nil
+    activeProjectile = nil
     local window = getSetting('swingWindow', 0.40)
 
     if activeSwing and activeSwing.isWhiffStart and now < activeSwing.endTime then
@@ -1129,6 +1130,156 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
     end
 end
 
+local PROJECTILE_HITBOX_PROFILES = {
+    [Weapon.TYPE.MarksmanBow]      = { radius = 10.0, speed = 2200.0, maxRange = 2800.0, grace = 0.065 },
+    [Weapon.TYPE.MarksmanCrossbow] = { radius = 9.0,  speed = 2800.0, maxRange = 3200.0, grace = 0.055 },
+    [Weapon.TYPE.MarksmanThrown]   = { radius = 14.0, speed = 1750.0, maxRange = 1900.0, grace = 0.065 },
+}
+local activeProjectile = nil
+local wasProjHeld = false
+local projWindupStart = 0
+
+local function pm_getProjectileBaseDamage(weapon, charge)
+    if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then return 8 end
+    local rec = Weapon.record(weapon)
+    if not rec then return 8 end
+    local minD = rec.chopMinDamage or rec.slashMinDamage or rec.thrustMinDamage or 4
+    local maxD = rec.chopMaxDamage or rec.slashMaxDamage or rec.thrustMaxDamage or minD
+    local dmg = minD + ((maxD - minD) * charge)
+    if rec.type == Weapon.TYPE.MarksmanBow or rec.type == Weapon.TYPE.MarksmanCrossbow then
+        local ammo = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.Ammo)
+        if ammo and ammo:isValid() and Weapon.objectIsInstance(ammo) then
+            local aRec = Weapon.record(ammo)
+            if aRec then
+                local aMin = aRec.chopMinDamage or aRec.slashMinDamage or aRec.thrustMinDamage or 0
+                local aMax = aRec.chopMaxDamage or aRec.slashMaxDamage or aRec.thrustMaxDamage or aMin
+                dmg = dmg + aMin + ((aMax - aMin) * charge)
+            end
+        end
+    end
+    return math.max(4, math.floor(dmg + 0.5))
+end
+
+local function pm_evalProjectileSegment3D(actor, segA, segB, projRadius)
+    if not types.NPC.objectIsInstance(actor) and not types.Creature.objectIsInstance(actor) then return nil end
+    local ap = actor.position
+    local hx, hy, height = 22.0, 22.0, 124.0
+    if actor.getBoundingBox then
+        local okB, box = pcall(function() return actor:getBoundingBox() end)
+        if okB and box and box.halfSize then
+            hx = math.max(14.0, math.min(55.0, box.halfSize.x or 22.0))
+            hy = math.max(14.0, math.min(55.0, box.halfSize.y or 22.0))
+            height = math.max(48.0, math.min(220.0, (box.halfSize.z or 62.0) * 2.0))
+        end
+    end
+    local actorR = math.max(hx, hy) + projRadius
+    local abx, aby, abz = segB.x - segA.x, segB.y - segA.y, segB.z - segA.z
+    local abLen2 = abx * abx + aby * aby + abz * abz
+    local t = 0.0
+    if abLen2 > 0.0001 then
+        t = ((ap.x - segA.x) * abx + (ap.y - segA.y) * aby + ((ap.z + height * 0.55) - segA.z) * abz) / abLen2
+        t = math.max(0.0, math.min(1.0, t))
+    end
+    local cx = segA.x + abx * t
+    local cy = segA.y + aby * t
+    local cz = segA.z + abz * t
+    if cz < (ap.z - projRadius) or cz > (ap.z + height + projRadius) then
+        return nil
+    end
+    local dx, dy = ap.x - cx, ap.y - cy
+    local dist2 = dx * dx + dy * dy
+    if dist2 <= (actorR * actorR) then
+        return math.sqrt(dist2), util.vector3(cx, cy, cz)
+    end
+    return nil
+end
+
+local function pm_updateProjectileHitbox(weapon, now)
+    local rec = (weapon and weapon:isValid() and Weapon.objectIsInstance(weapon)) and Weapon.record(weapon) or nil
+    local prof = rec and PROJECTILE_HITBOX_PROFILES[rec.type] or nil
+    local held = isUsePressed()
+
+    if prof then
+        if held and not wasProjHeld then
+            projWindupStart = now
+        elseif wasProjHeld and not held then
+            local holdDur = now - projWindupStart
+            local charge = (rec.type == Weapon.TYPE.MarksmanCrossbow) and 1.0 or math.min(1.0, math.max(0.35, holdDur / 0.85))
+            local yaw = self.rotation:getYaw()
+            local pitch = self.rotation:getPitch()
+            local cp = math.cos(pitch)
+            local dir = util.vector3(math.sin(yaw) * cp, math.cos(yaw) * cp, -math.sin(pitch)):normalize()
+            local eye = self.position + util.vector3(0, 0, 110) + (dir * 24)
+            activeProjectile = {
+                weapon = weapon,
+                prof = prof,
+                origin = eye,
+                dir = dir,
+                launchTime = now,
+                lastDist = 0.0,
+                damage = pm_getProjectileBaseDamage(weapon, charge),
+            }
+        end
+        wasProjHeld = held
+    else
+        wasProjHeld = false
+    end
+
+    if not activeProjectile then return end
+    local p = activeProjectile
+    local elapsed = now - p.launchTime
+    if elapsed < (p.prof.grace or 0.06) then return end
+
+    local currDist = math.min(p.prof.maxRange, elapsed * p.prof.speed)
+    if currDist <= p.lastDist then
+        if currDist >= p.prof.maxRange then activeProjectile = nil end
+        return
+    end
+
+    local segA = p.origin + (p.dir * p.lastDist)
+    local segB = p.origin + (p.dir * currDist)
+    p.lastDist = currDist
+
+    -- Stop at solid geometry/walls so projectiles never clip through cover
+    local okWall, wallRay = pcall(nearby.castRay, segA, segB, { ignore = self })
+    if okWall and wallRay and wallRay.hit and not wallRay.hitObject then
+        activeProjectile = nil
+        return
+    end
+
+    local bestActor, bestDist, bestImpact = nil, 99999, nil
+    for _, actor in ipairs(nearby.actors) do
+        if actor:isValid() and actor.id ~= self.id and not Actor.isDead(actor) and not pm_isProtectedAllyInCombat(actor) then
+            local d, impPos = pm_evalProjectileSegment3D(actor, segA, segB, p.prof.radius)
+            if d and d < bestDist then
+                bestDist = d
+                bestActor = actor
+                bestImpact = impPos
+            end
+        end
+    end
+
+    if bestActor then
+        activeProjectile = nil
+        local finalDmg = math.max(1, math.floor(p.damage * pm_getNativeFlickMult() + 0.5))
+        pm_nativeRumble(0.45, 0.55, 85)
+        bestActor:sendEvent('WeaponCleave_TakeHit', {
+            attacker = self,
+            weapon = (p.weapon and p.weapon:isValid()) and p.weapon or nil,
+            damage = finalDmg,
+            fatigueDamage = 10,
+            armorPen = 0.08,
+            isFirstTarget = true,
+            nonLethal = false,
+            hitPos = bestImpact,
+        })
+        return
+    end
+
+    if currDist >= p.prof.maxRange then
+        activeProjectile = nil
+    end
+end
 local pm_stanceSprintLockUntil = 0
 
 local function onUpdate(dt)
@@ -1183,6 +1334,7 @@ local function onUpdate(dt)
     wasInWeaponStance = inWeaponStance
 
     local weapon = inWeaponStance and Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.CarriedRight) or nil
+    pm_updateProjectileHitbox(weapon, now)
     local validTwoHander = isDragEligibleWeapon(weapon)
 
     if not validTwoHander or now < stanceReadyTime then
