@@ -965,6 +965,19 @@ local function pm_getShieldMeshHitbox(pShield, shRec)
 end
 
 local pm_awardShieldBlockXP
+local function bw_reportDevIncoming(label, zone, fwdDot, pitch, pos)
+    local bSec = storage.playerSection('SettingsKineticBeta')
+    if not (bSec and bSec:get('enableDevHitCoords') == true) then return end
+    local px = pos and string.format("%.1f", pos.x) or "0.0"
+    local py = pos and string.format("%.1f", pos.y) or "0.0"
+    local pz = pos and string.format("%.1f", pos.z) or "0.0"
+    local msg = string.format("[DEV INCOMING] %s | Zone=%s | fwdDot=%.2f | Pitch=%.2f | XYZ=(%s, %s, %s)",
+        tostring(label), string.upper(tostring(zone or "?")), tonumber(fwdDot or 0), tonumber(pitch or 0), px, py, pz
+    )
+    ui.showMessage(msg)
+    print(msg)
+end
+
 local function pm_tryDirectionalShieldBlock(attack, zone)
     if not attack or not attack.attacker or not attack.attacker:isValid() then return false end
     if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic then return false end
@@ -1069,6 +1082,7 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
         local rimZ = isTopRimSkim and 118 or 88
         local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 10.0), math.cos(yaw) * (shBox.plateRadius + 10.0), rimZ)
         core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = false })
+        bw_reportDevIncoming(isTopRimSkim and 'SHIELD TOP-RIM SKIM' or 'SHIELD SIDE-RIM SKIM', zone, fwdDot, pitch, fxPos)
         pcall(ambient.playSound, 'Light Armor Hit', { volume = 0.85, pitch = 1.22 })
         bw_nativeRumble(0.40, 0.50, 70)
         return true
@@ -1111,6 +1125,7 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     local blockZ = (zone == 'head') and 118 or ((zone == 'legs') and 42 or 88)
     local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 10.0), math.cos(yaw) * (shBox.plateRadius + 10.0), blockZ)
     core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = false })
+    bw_reportDevIncoming(pm_shieldRaiseActive and 'V-SHIELD BLOCK' or 'PASSIVE SHIELD BLOCK', zone, fwdDot, pitch, fxPos)
     pcall(ambient.playSound, isRanged and 'Light Armor Hit' or 'Heavy Armor Hit', { volume = 0.85, pitch = isRanged and 1.25 or 1.05 })
     bw_nativeRumble(0.55, 0.65, 85)
     bw_glancePitch = (zone == 'head') and -0.020 or -0.012

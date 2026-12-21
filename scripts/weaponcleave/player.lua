@@ -1119,7 +1119,47 @@ local function pm_updateDrawnWeaponSpeed(now)
     end
 end
 
+local pm_devModeSessionOverride = nil
+local pm_wasF8Pressed = false
+local function pm_isDevHitCoordsEnabled()
+    if pm_devModeSessionOverride ~= nil then return pm_devModeSessionOverride end
+    return getBeta('enableDevHitCoords', false)
+end
+
+local function pm_reportDevHit(kind, targetActor, hitPos, segName, distVal, dmgVal, extraTag)
+    if not pm_isDevHitCoordsEnabled() then return end
+    local hx = hitPos and string.format("%.1f", hitPos.x) or "0.0"
+    local hy = hitPos and string.format("%.1f", hitPos.y) or "0.0"
+    local hz = hitPos and string.format("%.1f", hitPos.z) or "0.0"
+    local zPctStr = ""
+    local zoneGuess = ""
+    if targetActor and targetActor:isValid() and hitPos then
+        local ap = targetActor.position
+        local okB, bbox = pcall(function() return targetActor:getBoundingBox() end)
+        local fullH = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and (bbox.halfSize.z * 2.0) or (124.0 * math.max(0.1, targetActor.scale or 1.0))
+        local zRatio = math.max(0.0, math.min(1.0, (hitPos.z - ap.z) / math.max(1.0, fullH)))
+        zPctStr = string.format(" Z%%=%d%%", math.floor(zRatio * 100 + 0.5))
+        zoneGuess = (zRatio >= 0.78) and "HEAD" or ((zRatio <= 0.36) and "LEGS" or "TORSO/ARM")
+    end
+    local msg = string.format("[DEV %s] XYZ=(%s, %s, %s)%s%s | Seg=%s | Dist=%.0f | Dmg=%d%s",
+        kind, hx, hy, hz, zPctStr, (zoneGuess ~= "" and (" [" .. zoneGuess .. "]") or ""),
+        tostring(segName or "MID"), tonumber(distVal or 0), math.floor(tonumber(dmgVal or 0) + 0.5),
+        extraTag and (" | " .. extraTag) or ""
+    )
+    ui.showMessage(msg)
+    print(msg)
+end
+
 local function pm_checkPresetsAndMaintenance(now)
+    local f8Down = (input and input.isKeyPressed and input.KEY and input.KEY.F8 and input.isKeyPressed(input.KEY.F8)) or false
+    if f8Down and not pm_wasF8Pressed then
+        local nextState = not pm_isDevHitCoordsEnabled()
+        pm_devModeSessionOverride = nextState
+        pcall(function() betaSettings:set('enableDevHitCoords', nextState) end)
+        ui.showMessage('Dev Hit Coordinates Mode: ' .. (nextState and 'ON (F8)' or 'OFF (F8)'))
+        print('[PM-DEV] Dev Hit Coordinates Mode: ' .. tostring(nextState))
+    end
+    pm_wasF8Pressed = f8Down
     pm_updateDrawnWeaponSpeed(now)
     pm_syncBetaFlagsToActors(now)
     pm_updateSlipAndEnemySwings(now)
@@ -1307,6 +1347,7 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             isHandleHit = isHandleHit,
             hitPos = swingHitPos,
         })
+        pm_reportDevHit('MELEE', entry.actor, swingHitPos, hitSegment or (isHandleHit and 'HANDLE' or 'BLADE'), hitDist, dmg, activeSwing.attackType)
         if singleTargetDrag then
             finishSwing()
             return
