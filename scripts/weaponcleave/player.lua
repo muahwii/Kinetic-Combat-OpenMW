@@ -1229,10 +1229,11 @@ local function pm_updateDevReticleScanner(now)
     if bestAct then
         if pm_devModeState == 2 then
             pm_drawTarget3DBoxAndZones(bestAct, bHx, bHy, bHz, false)
+        else
+            local pitchDeg = math.floor(math.deg((camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0) + 0.5)
+            ui.showMessage(string.format("[DEV AIM] %s | Dist=%.0f | Pitch=%d deg | Z%%=%d%% [%s] | Box(%.0f,%.0f)",
+                tostring(bestAct.recordId or "actor"), bestD, pitchDeg, bestZPct, bestZone, math.max(bHx, bHy), bHz))
         end
-        local pitchDeg = math.floor(math.deg((camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0) + 0.5)
-        ui.showMessage(string.format("[DEV AIM] %s | Dist=%.0f | Pitch=%d deg | Z%%=%d%% [%s] | Box(%.0f,%.0f)",
-            tostring(bestAct.recordId or "actor"), bestD, pitchDeg, bestZPct, bestZone, math.max(bHx, bHy), bHz))
     end
 end
 
