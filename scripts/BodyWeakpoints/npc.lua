@@ -1044,22 +1044,8 @@ return {
                     end
                 end
                 if not pm_tryEquipBackupWeapon() then
-                    if types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then pcall(types.Actor.setStance, self, types.Actor.STANCE.Weapon) end
-                    local player = getNearestPlayer()
-                    if player and player:isValid() then
-                        local toP = player.position - self.position
-                        local distP = toP:length()
-                        local diffY = math.atan2(toP.x, toP.y) - self.rotation:getYaw()
-                        while diffY > math.pi do diffY = diffY - (2 * math.pi) end
-                        while diffY < -math.pi do diffY = diffY + (2 * math.pi) end
-                        self.controls.yawChange = math.max(-0.22, math.min(0.22, diffY * 0.45))
-                        if distP > 74 then
-                            self.controls.movement = 1; self.controls.sideMovement = 0; self.controls.run = true; self.controls.use = 0
-                        else
-                            self.controls.movement = 0; self.controls.sideMovement = 0
-                            self.controls.use = ((math.floor(core.getSimulationTime() * 2.5) % 2) == 0) and 1 or 0
-                        end
-                        return
+                    if types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then
+                        pcall(types.Actor.setStance, self, types.Actor.STANCE.Weapon)
                     end
                 end
             end
