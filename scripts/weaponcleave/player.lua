@@ -710,11 +710,12 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
         addHoriz = addHoriz + ((pWt >= 8) and (0.7 * pCount) or (0.35 * pCount))
     end
 
+    hz = hz * 0.86
     local helm = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.Helmet)
     if helm and helm:isValid() and Armor.objectIsInstance(helm) then
         local hRec = Armor.record(helm)
         local hWt = (hRec and hRec.weight) or 0
-        addHz = addHz + ((hWt >= 4.0) and 3.5 or 2.0)
+        addHz = addHz + ((hWt >= 4.0) and 1.8 or 1.0)
     end
 
     local shield = Actor.getEquipment(actor, Actor.EQUIPMENT_SLOT.CarriedLeft)
@@ -735,7 +736,7 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
             local drawnMult = (Actor.getStance(actor) == Actor.STANCE.Weapon) and 1.0 or 0.45
             local shAdd = (isTower and 3.5 or (isBuckler and 1.2 or 2.2)) * drawnMult
             addHoriz = addHoriz + shAdd
-            if isTower and drawnMult > 0.8 then addHz = addHz + 2.5 end
+            if isTower and drawnMult > 0.8 then addHz = addHz + 1.0 end
         end
     end
 
@@ -831,7 +832,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local toActorY = actPos.y - eyeOrigin.y
     local toActorZ = (actPos.z + math.max(18.0, hz)) - eyeOrigin.z
 
-    local zPad = (atkType == 'chop') and 26.0 or ((atkType == 'thrust') and 10.0 or 16.0)
+    local zPad = (atkType == 'chop') and 8.0 or ((atkType == 'thrust') and 3.0 or 5.0)
     local bladePlaneRadius = isCleaveTarget and (bodyRadius + 18.0)
         or ((atkType == 'thrust') and (bodyRadius + 3.5)
         or ((atkType == 'chop') and (bodyRadius + 8.0)
@@ -1217,7 +1218,7 @@ local function pm_updateDevReticleScanner(now)
                 local proj = math.max(0.0, tx * aimDir3D.x + ty * aimDir3D.y + ((ap.z + hz) - eyeOrigin.z) * aimDir3D.z)
                 local pt = eyeOrigin + (aimDir3D * proj)
                 local rad = math.max(hx, hy) + 3.0
-                if ((pt.x - ap.x)^2 + (pt.y - ap.y)^2) <= (rad * rad) and pt.z >= (ap.z - 12.0) and pt.z <= (ap.z + fullH + 12.0) then
+                if ((pt.x - ap.x)^2 + (pt.y - ap.y)^2) <= (rad * rad) and pt.z >= (ap.z - 4.0) and pt.z <= (ap.z + fullH + 2.0) then
                     if proj < bestD then
                         bestD, bestAct, bHx, bHy, bHz = proj, act, hx, hy, hz
                         local zR = math.max(0.0, math.min(1.0, (pt.z - ap.z) / math.max(1.0, fullH)))
