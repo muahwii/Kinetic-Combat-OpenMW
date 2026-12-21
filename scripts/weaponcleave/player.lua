@@ -232,6 +232,10 @@ local function getReach(weapon)
     if not weapon or not weapon:isValid() or not Weapon.objectIsInstance(weapon) then
         return BASE_REACH + buffer
     end
+    local gen = PM_GENERATED_HITBOXES and PM_GENERATED_HITBOXES[string.lower(tostring(weapon.recordId or ''))]
+    if gen and gen.reachUnits then
+        return (gen.reachUnits - 28.0) + buffer
+    end
     local rec = Weapon.record(weapon)
     return (BASE_REACH * ((rec and rec.reach) or 1.0)) + buffer
 end
@@ -1438,7 +1442,8 @@ local function onUpdate(dt)
         return
     end
 
-    local coneCos = getSetting('bladeArcCos', 0.88)
+    local genSwing = (activeSwing.weapon and activeSwing.weapon:isValid() and PM_GENERATED_HITBOXES) and PM_GENERATED_HITBOXES[string.lower(tostring(activeSwing.weapon.recordId or ''))] or nil
+    local coneCos = (genSwing and genSwing.coneCos) or getSetting('bladeArcCos', 0.88)
     local currYaw = self.rotation:getYaw()
     local currPitch = self.rotation:getPitch()
     if math.abs(currPitch or 0) >= 0.36 then
