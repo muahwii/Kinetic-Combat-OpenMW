@@ -769,6 +769,7 @@ local function pm_applyFootworkExposure(attack)
 end
 local pm_shieldRaiseActive = false
 local pm_shieldRaiseTimer = 0.0
+local pm_shieldRaiseSpeedAnchor = 0
 local pm_lastShieldBlockTime = -100
 local pm_lastShieldBlockAttackerId = nil
 local pm_shieldGuardBrokenUntil = 0
@@ -840,6 +841,11 @@ local function pm_updateOblivionShieldRaise(dt)
             pm_shieldRaiseActive = false
             pm_shieldRaiseTimer = 0.0
             pcall(animation.cancel, self, 'shield')
+        end
+        if pm_shieldRaiseSpeedAnchor > 0 then
+            local spd = types.Actor.stats and types.Actor.stats.attributes and types.Actor.stats.attributes.speed(self)
+            if spd then spd.modifier = (spd.modifier or 0) + pm_shieldRaiseSpeedAnchor end
+            pm_shieldRaiseSpeedAnchor = 0
         end
         if pm_visualShieldActive then
             pm_visualShieldActive = false
@@ -1321,6 +1327,14 @@ return {
             announceLoaded()
         end,
 
+        onFrame = function(dt)
+            if pm_shieldRaiseActive and self.controls then
+                self.controls.movement = 0
+                self.controls.sideMovement = 0
+                self.controls.run = false
+                self.controls.jump = false
+            end
+        end,
         onUpdate = function(dt)
             if (bw_glancePitch ~= 0 or bw_glanceRoll ~= 0) and camera and camera.setExtraPitch and camera.setExtraRoll then
                 local decay = math.max(0, 1 - (math.max(0, dt or 0) * 16))
@@ -1393,6 +1407,11 @@ return {
         end,
 
         onInactive = function()
+            if pm_shieldRaiseSpeedAnchor > 0 then
+                local spd = types.Actor.stats and types.Actor.stats.attributes and types.Actor.stats.attributes.speed(self)
+                if spd then spd.modifier = (spd.modifier or 0) + pm_shieldRaiseSpeedAnchor end
+                pm_shieldRaiseSpeedAnchor = 0
+            end
             setBlindOverlay(false, true)
         end,
 
