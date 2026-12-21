@@ -130,43 +130,44 @@ return {
                 if not pm_shieldDummyRecordId and world.createRecord and types.Weapon and types.Weapon.createRecordDraft then
                     local okR, rec = pcall(function()
                         return world.createRecord(types.Weapon.createRecordDraft({
-                            name = 'Guard',
+                            name = 'Shield Brace',
                             type = types.Weapon.TYPE.ShortBladeOneHand,
-                            model = '',
+                            model = 'meshes\\w\\w_iron_dagger.nif',
                             weight = 0.0,
                             value = 0,
                             health = 100,
                             speed = 1.0,
                             reach = 0.01,
+                            chopMinDamage = 0,
+                            chopMaxDamage = 0,
+                            slashMinDamage = 0,
+                            slashMaxDamage = 0,
+                            thrustMinDamage = 0,
+                            thrustMaxDamage = 0,
                         }))
                     end)
-                    if okR and rec and rec.id then pm_shieldDummyRecordId = rec.id end
+                    if okR and rec and rec.id then
+                        pm_shieldDummyRecordId = rec.id
+                    else
+                        print('[BodyWeakpoints] Shield Brace draft error: ' .. tostring(rec))
+                    end
                 end
                 if pm_shieldDummyRecordId then
-                    local eq = types.Actor.getEquipment(target)
-                    if not eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] then
-                        local item = inv:find(pm_shieldDummyRecordId)
-                        if not item then
-                            local okC, created = pcall(world.createObject, pm_shieldDummyRecordId, 1)
-                            if okC and created then
-                                created:moveInto(inv)
-                                item = created
-                            end
+                    local item = inv:find(pm_shieldDummyRecordId)
+                    if not item then
+                        local okC, created = pcall(world.createObject, pm_shieldDummyRecordId, 1)
+                        if okC and created then
+                            created:moveInto(inv)
+                            item = created
                         end
-                        if item and item:isValid() then
-                            eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] = item
-                            pcall(types.Actor.setEquipment, target, eq)
-                        end
+                    end
+                    if item and item:isValid() then
+                        pcall(function() item:setScale(0.001) end)
+                        target:sendEvent('PM_DummyEquippedReady', { item = item, recordId = pm_shieldDummyRecordId })
                     end
                 end
             else
                 if pm_shieldDummyRecordId then
-                    local eq = types.Actor.getEquipment(target)
-                    local curR = eq[types.Actor.EQUIPMENT_SLOT.CarriedRight]
-                    if curR and curR:isValid() and curR.recordId == pm_shieldDummyRecordId then
-                        eq[types.Actor.EQUIPMENT_SLOT.CarriedRight] = nil
-                        pcall(types.Actor.setEquipment, target, eq)
-                    end
                     local item = inv:find(pm_shieldDummyRecordId)
                     if item and item:isValid() then pcall(function() item:remove() end) end
                 end
