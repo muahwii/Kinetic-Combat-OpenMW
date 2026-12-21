@@ -331,19 +331,25 @@ local function pm_applyPoiseDamage(amount, attacker, impactPos)
     local ar = estimateActorArmorRating()
     local okStr, strStat = pcall(function() return Actor.stats.attributes.strength(self) end)
     local str = (okStr and strStat and strStat.modified) or 45
-    pm_poiseMax = math.max(30, 35 + (ar * 0.75) + (str * 0.35))
-    if (now - pm_lastPoiseHitTime) > 3.2 then
+    local fat = Actor.stats.dynamic.fatigue(self)
+    local fatRatio = (fat and fat.base and fat.base > 0) and math.max(0.15, math.min(1.0, fat.current / fat.base)) or 1.0
+
+    -- Heavy armor boosts max poise, while exhausted stamina lowers effective poise & slows recovery
+    pm_poiseMax = math.max(28, (35 + (ar * 0.75) + (str * 0.35)) * (0.65 + 0.35 * fatRatio))
+    local recoveryWindow = (ar >= 45) and 5.2 or ((ar >= 20) and 3.8 or 2.6)
+    if (now - pm_lastPoiseHitTime) > recoveryWindow then
         pm_poiseCur = pm_poiseMax
     end
     pm_lastPoiseHitTime = now
-    pm_poiseCur = math.max(0, pm_poiseCur - (amount or 15))
+
+    local effAmount = (amount or 15) * ((fatRatio < 0.30) and 1.35 or 1.0)
+    pm_poiseCur = math.max(0, pm_poiseCur - effAmount)
     if pm_poiseCur <= 0 then
-        pm_poiseCur = pm_poiseMax * 0.65
+        pm_poiseCur = pm_poiseMax * ((fatRatio < 0.30) and 0.45 or 0.65)
         pm_fx(impactPos or (self.position + util.vector3(0, 0, 92)), 'poise_break', true)
         pcall(animation.playBlended, self, 'hit1', { loops = 0, priority = animation.PRIORITY.Hit })
-        local fat = Actor.stats.dynamic.fatigue(self)
-        if fat then fat.current = math.max(0, fat.current - 20) end
-        if attacker then pm_pushActorAway(attacker, 24) end
+        if fat then fat.current = math.max(0, fat.current - ((fatRatio < 0.30) and 28 or 20)) end
+        if attacker then pm_pushActorAway(attacker, (ar >= 45) and 18 or 28) end
         pm_broadcastAllyShock(impactPos or self.position)
         return true
     end

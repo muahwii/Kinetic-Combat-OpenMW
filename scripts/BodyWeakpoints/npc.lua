@@ -160,6 +160,93 @@ local function getUnarmoredZoneAR()
     return base1 * base2 * unarmored * unarmored
 end
 
+local pm_npcShieldBoxCache = {}
+local function pm_getNpcShieldMeshBox(nShield, shRec)
+    local recId = string.lower(tostring(nShield.recordId or ''))
+    if recId ~= '' and pm_npcShieldBoxCache[recId] then
+        return pm_npcShieldBoxCache[recId]
+    end
+    local wMesh, hMesh = 22.0, 28.0
+    if nShield.getBoundingBox then
+        local okB, box = pcall(function() return nShield:getBoundingBox() end)
+        if okB and box and box.halfSize then
+            local horiz = math.max(box.halfSize.x or 0, box.halfSize.y or 0)
+            local hz = box.halfSize.z or 0
+            if horiz > 2.0 then wMesh = math.max(12.0, math.min(44.0, horiz)) end
+            if hz > 2.0 then hMesh = math.max(14.0, math.min(56.0, hz)) end
+        end
+    end
+    local wt = (shRec and shRec.weight) or 10.0
+    local isTower = (string.find(recId, 'tower', 1, true) ~= nil) or (hMesh >= 36.0) or (wt >= 16.0)
+    local isBuckler = (not isTower) and ((string.find(recId, 'buckler', 1, true) ~= nil) or (wMesh <= 16.0 and hMesh <= 20.0) or (wt <= 6.0))
+    local widthNorm = math.max(0.0, math.min(1.0, (wMesh - 12.0) / 28.0))
+    local out = {
+        minDot = isTower and 0.36 or (isBuckler and 0.62 or (0.60 - widthNorm * 0.22)),
+        plateRadius = math.max(16.0, wMesh),
+        isTower = isTower,
+    }
+    if recId ~= '' then pm_npcShieldBoxCache[recId] = out end
+    return out
+end
+
+local function pm_tryNpcDirectionalShieldBlock(attack, zone)
+    if not attack or not attack.attacker or not attack.attacker:isValid() then return false end
+    if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic then return false end
+    if types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then return false end
+
+    local nShield = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
+    if not nShield or not nShield:isValid() or not types.Armor.objectIsInstance(nShield) then return false end
+    local shRec = types.Armor.record(nShield)
+    if not shRec or shRec.type ~= types.Armor.TYPE.Shield then return false end
+
+    local shBox = pm_getNpcShieldMeshBox(nShield, shRec)
+    local dx = attack.attacker.position.x - self.position.x
+    local dy = attack.attacker.position.y - self.position.y
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist <= 0.001 then return false end
+    local yaw = self.rotation:getYaw()
+    local fwdDot = (dx * math.sin(yaw) + dy * math.cos(yaw)) / dist
+    local isInnerClose = (dist <= (shBox.plateRadius + 22.0) and fwdDot >= 0.38)
+    local effMinDot = isInnerClose and 0.38 or shBox.minDot
+    if fwdDot < effMinDot then return false end
+
+    local blkSkill = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
+    local isTopRimSkim = (zone == 'head') and (not shBox.isTower)
+    local isSideRimSkim = (not isInnerClose) and (fwdDot < (effMinDot + 0.08))
+
+    if isTopRimSkim or isSideRimSkim then
+        local rawDmg = (attack.damage and attack.damage.health) or 10
+        local slipFrac = isTopRimSkim and math.max(0.22, 0.48 - (blkSkill * 0.0025)) or 0.25
+        if attack.damage then
+            attack.damage.health = math.max(2, math.floor(rawDmg * slipFrac + 0.5))
+            attack.damage.fatigue = math.max(2, math.floor((attack.damage.fatigue or 6) * 0.5))
+        end
+        local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 10.0), math.cos(yaw) * (shBox.plateRadius + 10.0), isTopRimSkim and 116 or 88)
+        core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = false })
+        return true
+    end
+
+    local fat = types.Actor.stats.dynamic.fatigue(self)
+    local fatRatio = (fat and fat.base and fat.base > 0) and math.max(0.25, math.min(1.0, fat.current / fat.base)) or 1.0
+    local shAR = shRec.baseArmor or 15
+    local blockChance = math.max(15.0, math.min(68.0, (12.0 + (blkSkill * 0.55) + (shAR * 0.08)) * (0.60 + 0.40 * fatRatio)))
+    if (math.random() * 100.0) > blockChance then
+        return false
+    end
+
+    local rawDmg = (attack.damage and attack.damage.health) or 10
+    local stamCost = math.max(3, math.floor(rawDmg * math.max(0.30, 0.85 - (blkSkill * 0.005)) + 0.5))
+    if fat then fat.current = math.max(0, fat.current - stamCost) end
+    attack.successful = false
+    if attack.damage then
+        attack.damage.health = 0
+        attack.damage.fatigue = 0
+    end
+    local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 10.0), math.cos(yaw) * (shBox.plateRadius + 10.0), 88)
+    core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = false })
+    return true
+end
+
 local function getZoneEffectiveAR(zone)
     local slots = ZONE_SLOTS[zone]
     if not slots then return 0 end
@@ -458,7 +545,8 @@ local function onHit(attack)
             return
         end
         local mZone = resolveBodyZone(attack)
-        if headLockoutSwings > 0 then
+        if pm_tryNpcDirectionalShieldBlock(attack, zone) then return end
+    if headLockoutSwings > 0 then
             headLockoutSwings = headLockoutSwings - 1
             if mZone == 'head' then mZone = 'torso' end
         end
@@ -516,6 +604,7 @@ local function onHit(attack)
         end
     end
 
+    if pm_tryNpcDirectionalShieldBlock(attack, zone) then return end
     if headLockoutSwings > 0 then
         headLockoutSwings = headLockoutSwings - 1
         if zone == 'head' and (pm_npcBetaFlags.enableLimbTrauma ~= false) then

@@ -1272,8 +1272,9 @@ end
 
 local function pm_updateProjectileHitbox(weapon, now)
     local rec = (weapon and weapon:isValid() and Weapon.objectIsInstance(weapon)) and Weapon.record(weapon) or nil
-    local genP = (weapon and weapon:isValid()) and PM_GENERATED_HITBOXES[string.lower(tostring(weapon.recordId or ''))] or nil
-    local prof = (genP and genP.isRanged and { radius = genP.projRadius or 10.0, speed = (PROJECTILE_HITBOX_PROFILES[rec.type] and PROJECTILE_HITBOX_PROFILES[rec.type].speed) or 2200.0, maxRange = (PROJECTILE_HITBOX_PROFILES[rec.type] and PROJECTILE_HITBOX_PROFILES[rec.type].maxRange) or 2800.0, grace = 0.06 }) or (rec and PROJECTILE_HITBOX_PROFILES[rec.type]) or nil
+    local genP = (weapon and weapon:isValid()) and pm_getCustomHitbox(weapon) or nil
+    local baseP = rec and PROJECTILE_HITBOX_PROFILES[rec.type] or nil
+    local prof = (genP and genP.isRanged and baseP and { radius = genP.projRadius or baseP.radius, speed = baseP.speed, maxRange = baseP.maxRange, grace = baseP.grace }) or baseP
     local held = isUsePressed()
 
     if prof then
@@ -1281,7 +1282,8 @@ local function pm_updateProjectileHitbox(weapon, now)
             projWindupStart = now
         elseif wasProjHeld and not held then
             local holdDur = now - projWindupStart
-            local charge = (rec.type == Weapon.TYPE.MarksmanCrossbow) and 1.0 or math.min(1.0, math.max(0.35, holdDur / 0.85))
+            local fullChargeWindow = (rec.type == Weapon.TYPE.MarksmanThrown) and 0.38 or 0.85
+            local charge = (rec.type == Weapon.TYPE.MarksmanCrossbow) and 1.0 or math.min(1.0, math.max(0.35, holdDur / fullChargeWindow))
             local yaw = self.rotation:getYaw()
             local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch()
             local cp = math.cos(pitch)
