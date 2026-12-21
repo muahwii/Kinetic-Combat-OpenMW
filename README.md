@@ -1,4 +1,4 @@
-# Precision & Momentum: Kinetic Combat & Hitbox Overhaul (v1.13.1)
+# Precision & Momentum: Kinetic Combat & Hitbox Overhaul (v1.13.2)
 
 **For OpenMW 0.50 / 0.51 / 0.52+** *(if you're on OpenMW 0.49, grab the 0.49 backport from my Nexus profile instead so it doesn't throw Lua errors).*
 
@@ -26,7 +26,7 @@ This is a pure-Lua combat overhaul for OpenMW that adds 3D weapon hitboxes, mult
 
 ---
 
-## Latest Update (v1.13.1)
+## Latest Update (v1.13.2)
 
 * Reworked headshot concussions to a 10% base proc chance plus a heavy-hit and cumulative head-trauma threshold (scaled with Max HP), mitigated by Block skill (stronger with a shield) and helmet armor rating up to a 95% cap.
 * Updated concussions into a two-stage injury: brief acute full blindness on impact transitioning into a lingering 40% partial blindness until healed, rested, or cleansed at a shrine (with a 6s post-cure grace cooldown).

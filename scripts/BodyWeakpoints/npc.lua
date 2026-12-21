@@ -747,6 +747,7 @@ return {
             end
         end,
         PM_AllyShock = function(data) if not types.Actor.isDead(self) and math.random() <= 0.65 then pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 1.05) end end,
+        PM_SyncPlayerPitch = function(data) if data and type(data.pitch) == 'number' then pm_playerCameraPitch = data.pitch end end,
         PM_SyncBetaFlags = function(f) if f then pm_npcBetaFlags = f end end,
         PM_ReceiveTraumaSpell = function(data) local fat = types.Actor.stats.dynamic.fatigue(self); if fat then fat.current = math.max(0, fat.current - 22) end end,
         BodyWeakpoints_ApplyBurden = function(data)
