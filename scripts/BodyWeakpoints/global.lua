@@ -1,3 +1,50 @@
+local pm_staticShieldRecords = {}
+local pm_activeVisualShieldObj = nil
+local pm_activeVisualShieldModel = nil
+
+local function pm_syncVisualShieldMesh(data)
+    if not data or not data.enable or not data.model or data.model == '' or not data.cell or not data.pos then
+        if pm_activeVisualShieldObj and pm_activeVisualShieldObj:isValid() then
+            pcall(function() pm_activeVisualShieldObj:remove() end)
+        end
+        pm_activeVisualShieldObj = nil
+        pm_activeVisualShieldModel = nil
+        return
+    end
+    local modelKey = string.lower(data.model)
+    local recId = pm_staticShieldRecords[modelKey]
+    if not recId and world.createRecord and types.Static and types.Static.createRecordDraft then
+        local okR, rec = pcall(function()
+            return world.createRecord(types.Static.createRecordDraft({
+                model = data.model,
+            }))
+        end)
+        if okR and rec and rec.id then
+            recId = rec.id
+            pm_staticShieldRecords[modelKey] = recId
+        end
+    end
+    if not recId then return end
+
+    if pm_activeVisualShieldObj and pm_activeVisualShieldObj:isValid() and pm_activeVisualShieldModel ~= modelKey then
+        pcall(function() pm_activeVisualShieldObj:remove() end)
+        pm_activeVisualShieldObj = nil
+    end
+
+    if not pm_activeVisualShieldObj or not pm_activeVisualShieldObj:isValid() then
+        local okC, obj = pcall(world.createObject, recId, 1)
+        if okC and obj then
+            pm_activeVisualShieldObj = obj
+            pm_activeVisualShieldModel = modelKey
+        end
+    end
+
+    if pm_activeVisualShieldObj and pm_activeVisualShieldObj:isValid() then
+        pcall(function()
+            pm_activeVisualShieldObj:teleport(data.cell, data.pos, data.rot)
+        end)
+    end
+end
 local pm_shieldDummyRecordId = nil
 local types = require('openmw.types')
 local util = require('openmw.util')
@@ -121,6 +168,7 @@ return {
         end,
         BodyWeakpoints_RequestBurden = onLegBurden,
         BodyWeakpoints_RequestHeadWeakness = onHeadWeakness,
+        PM_SyncVisualShieldMesh = pm_syncVisualShieldMesh,
         PM_SetUnarmedShieldDummy = function(data)
             local target = data and data.target
             if not target or not target:isValid() then return end

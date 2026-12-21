@@ -769,6 +769,7 @@ local function pm_applyFootworkExposure(attack)
 end
 local pm_shieldRaiseActive = false
 local pm_shieldRaiseTimer = 0.0
+local pm_visualShieldActive = false
 local pm_unarmedDummyActive = false
 local pm_wasShieldRaisePressed = false
 
@@ -833,6 +834,10 @@ local function pm_updateOblivionShieldRaise(dt)
             pm_shieldRaiseActive = false
             pm_shieldRaiseTimer = 0.0
             pcall(animation.cancel, self, 'shield')
+        end
+        if pm_visualShieldActive then
+            pm_visualShieldActive = false
+            core.sendGlobalEvent('PM_SyncVisualShieldMesh', { enable = false })
         end
         if pm_unarmedDummyActive then
             pm_unarmedDummyActive = false
