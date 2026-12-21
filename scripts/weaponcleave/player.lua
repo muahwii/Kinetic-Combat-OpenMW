@@ -741,6 +741,28 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
     return hx + addHoriz, hy + addHoriz, hz + addHz
 end
 
+local function pm_getCrosshairRay3D()
+    local origin = nil
+    local dir = nil
+    if camera and camera.getPosition and camera.viewportToWorldVector then
+        local okP, camPos = pcall(camera.getPosition)
+        local okV, camVec = pcall(camera.viewportToWorldVector, util.vector2(0.5, 0.5))
+        if okP and camPos and okV and camVec and camVec:length() > 0.001 then
+            origin = camPos
+            dir = camVec:normalize()
+        end
+    end
+    if not origin or not dir then
+        local selfScale = math.max(0.5, self.scale or 1.0)
+        local yaw = self.rotation:getYaw()
+        local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
+        local cp = math.cos(pitch)
+        origin = self.position + util.vector3(0, 0, 114.0 * selfScale)
+        dir = util.vector3(math.sin(yaw) * cp, math.cos(yaw) * cp, -math.sin(pitch)):normalize()
+    end
+    return origin, dir
+end
+
 local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     if not types.NPC.objectIsInstance(actor) and not types.Creature.objectIsInstance(actor) then
         return nil
