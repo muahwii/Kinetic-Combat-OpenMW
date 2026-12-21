@@ -900,19 +900,13 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     if dist <= 0.001 then return false end
     local yaw = self.rotation:getYaw()
     local fwdDot = (dx * math.sin(yaw) + dy * math.cos(yaw)) / dist
-    local effMinDot = pm_shieldRaiseActive and math.max(0.15, shBox.minDot - 0.12) or shBox.minDot
+    local effMinDot = pm_shieldRaiseActive and 0.55 or shBox.minDot
     if fwdDot < effMinDot then return false end
 
     -- Strict vertical shield mesh pitch matching (even when holding V, un-aimed head/leg hits still land)
-    local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
-    local aimedMatch = false
-    if pm_shieldRaiseActive then
-        if zone == 'legs' then
-            aimedMatch = (pitch >= -0.10)
-        else
-            aimedMatch = (pitch <= 0.30)
-        end
-    else
+    if not pm_shieldRaiseActive then
+        local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
+        local aimedMatch = false
         if zone == 'head' then
             aimedMatch = (pitch <= -shBox.edgePitchThresh)
         elseif zone == 'legs' then
@@ -920,8 +914,8 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
         else
             aimedMatch = (pitch >= -shBox.levelPitchMax and pitch <= shBox.levelPitchMax)
         end
+        if not aimedMatch then return false end
     end
-    if not aimedMatch then return false end
 
     -- 90% max block rate (10% slip-through) passively at 70-100+ skill; 100% within aimed shield box when actively holding V
     local blkSkill = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
