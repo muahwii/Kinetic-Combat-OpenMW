@@ -8,7 +8,6 @@ I.Settings.registerGroup({
     permanentStorage = true,
     settings = {
         { key = 'enabled', renderer = 'checkbox', name = 'Enable Active Weapon Cleave', default = true },
-        { key = 'enableSmartAI', renderer = 'checkbox', name = 'Enable Tactical NPC Combat Spacing & Flanking AI', description = 'Hostile NPCs manage weapon reach spacing, flank, and falter under poise breaks during combat.', default = true },
         { key = 'sweetSpotsEnabled', renderer = 'checkbox', name = 'Enable Weapon Sweet Spots & Mid-Shaft Sour-Spots', default = true },
         { key = 'shieldStopsCleave', renderer = 'checkbox', name = 'Square Shield Blocks Stop Cleave', default = true },
         { key = 'wallClankRecoil', renderer = 'checkbox', name = 'Wall & Stone Impact Hand-Sting', default = true },

@@ -1,4 +1,4 @@
-# Precision & Momentum: Kinetic Combat & Hitbox Overhaul (v1.9.1)
+# Precision & Momentum: Kinetic Combat & Hitbox Overhaul (v1.9.2)
 
 **For OpenMW 0.50 / 0.51 / 0.52+** *(if you're on OpenMW 0.49, grab the 0.49 backport from my Nexus profile instead so it doesn't throw Lua errors).*
 
@@ -14,7 +14,6 @@ This is a pure-Lua combat overhaul for OpenMW that adds 3D weapon hitboxes, mult
 * **Momentum, Poise & Blade Clashes:** Chaining clean hits builds momentum stacks and breaks enemy poise. Swinging at the same time as an enemy clashes blades with sparks and recoil.
 * **Locational Hits, Concussions & Armor Denting:** Headshots, limb trauma, shield-rim bypass angles, stowed shields blocking rear hits, and progressive armor denting. Headshot concussions use a **10% base proc chance** plus a **heavy-hit and cumulative trauma threshold** scaled down by **Block skill** and **helmet armor rating** (capped at **95% reduction** so there's always a 5% risk floor), causing a brief acute stun followed by a lingering **40% partial blind** until you heal, rest, or pray at a shrine.
 * **Arrow Slicing & Catching:** Swing your weapon or use unarmed to slice or catch incoming arrows mid-air.
-* **Tactical Enemy Spacing (Optional):** Hostile NPCs manage weapon reach, flank, and falter when their poise breaks during combat. Can be turned off right at the top of the settings menu.
 
 ---
 
@@ -27,7 +26,7 @@ This is a pure-Lua combat overhaul for OpenMW that adds 3D weapon hitboxes, mult
 
 ---
 
-## Latest Update (v1.9.1)
+## Latest Update (v1.9.2)
 
 * Reworked headshot concussions to a 10% base proc chance plus a heavy-hit and cumulative head-trauma threshold (scaled with Max HP), mitigated by Block skill (stronger with a shield) and helmet armor rating up to a 95% cap.
 * Updated concussions into a two-stage injury: brief acute full blindness on impact transitioning into a lingering 40% partial blindness until healed, rested, or cleansed at a shrine (with a 6s post-cure grace cooldown).

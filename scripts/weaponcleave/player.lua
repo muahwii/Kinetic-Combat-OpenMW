@@ -120,7 +120,6 @@ local function pm_syncBetaFlagsToActors(now)
         enableShieldRimSkim = getBeta('enableShieldRimSkim', true),
         enableLimbTrauma = getBeta('enableLimbTrauma', true),
         enableSpellKnockback = getBeta('enableSpellKnockback', true),
-        enableSmartAI = (settings:get('enableSmartAI') == nil) and getBeta('enableSmartAI', true) or (settings:get('enableSmartAI') == true),
         enableHitSparks = getBeta('enableHitSparks', true),
         enableHitstop = getBeta('enableHitstop', false), masterModEnabled = (genSettings:get('masterModEnabled') ~= false),
     }
