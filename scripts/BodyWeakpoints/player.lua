@@ -153,8 +153,9 @@ local function setBlindOverlay(active, forceHide)
                 blindTex = ui.texture({ path = 'white' })
             end
             if not blindOverlay then
+                local blindLayer = (ui.layers and ui.layers.indexOf and ui.layers.indexOf('Scene')) and 'Scene' or 'HUD'
                 blindOverlay = ui.create({
-                    layer = 'HUD',
+                    layer = blindLayer,
                     type = ui.TYPE.Image,
                     props = {
                         relativeSize = util.vector2(1, 1),
