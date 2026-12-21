@@ -123,8 +123,9 @@ local pm_headTraumaDecayTime = 0
 local pm_concussionImmuneUntil = 0
 
 local function pm_getEffectiveBlindAlpha(isAcute)
-    if isAcute then return 1.0 end
-    if pm_partialBlindActive then return 0.40 end
+    if isAcute then
+        return math.max(0.0, math.min(0.85, getOpt(secDebuffs, 'headBlindAlpha', 0.55)))
+    end
     return 0
 end
 
@@ -349,7 +350,7 @@ local function applyHeadDebuff(duration, silent)
     end
 
     headDebuffTimer = dur
-    pm_partialBlindActive = true
+    pm_partialBlindActive = false
     local hpStat = types.Actor.stats and types.Actor.stats.dynamic and types.Actor.stats.dynamic.health(self)
     pm_partialBlindFloorHp = hpStat and hpStat.current or nil
     pm_lastGameTimeHours = core.getGameTime and (core.getGameTime() / 3600.0) or nil
@@ -1008,12 +1009,7 @@ return {
                         agiStat.damage = math.max(0, agiStat.damage - appliedHeadAgiDmg)
                         appliedHeadAgiDmg = 0
                     end
-                    if pm_partialBlindActive then
-                        setBlindOverlay(false)
-                        bw_showMessage('Concussion lingers: 40% partial blindness until healed, rested, or cleansed at a shrine.')
-                    else
-                        clearHeadDebuff(true)
-                    end
+                    clearHeadDebuff(true)
                 end
             elseif pm_partialBlindActive then
                 local cured = false
@@ -1073,7 +1069,7 @@ return {
             headDebuffTimer = 0
             appliedHeadIntDmg = (data and data.appliedHeadIntDmg) or 0
             appliedHeadAgiDmg = (data and data.appliedHeadAgiDmg) or 0
-            pm_partialBlindActive = (data and data.pm_partialBlindActive) or false
+            pm_partialBlindActive = false
             legRootTimer = (data and data.legRootTimer) or 0
             appliedLegSpeedPenalty = (data and data.appliedLegSpeedPenalty) or 0
             if legRootTimer <= 0 and appliedLegSpeedPenalty > 0 then
