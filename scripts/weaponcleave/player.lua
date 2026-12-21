@@ -1,3 +1,4 @@
+local Armor = require('openmw.types').Armor
 local ui = require('openmw.ui')
 local onShieldBlocked
 local consumeRiposteMult
