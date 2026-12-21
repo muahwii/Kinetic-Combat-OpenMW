@@ -896,6 +896,7 @@ local function pm_getShieldMeshHitbox(pShield, shRec)
     return out
 end
 
+local pm_awardShieldBlockXP
 local function pm_tryDirectionalShieldBlock(attack, zone)
     if not attack or not attack.attacker or not attack.attacker:isValid() then return false end
     if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Magic then return false end
@@ -1077,7 +1078,7 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     end
     return true
 end
-local function pm_awardShieldBlockXP(mult)
+pm_awardShieldBlockXP = function(mult)
     if I and I.SkillProgression and I.SkillProgression.skillUsed then
         local useType = (I.SkillProgression.SKILL_USE_TYPES and I.SkillProgression.SKILL_USE_TYPES.Block_Success) or 0
         -- Vanilla Morrowind Block_Success skillGain is 2.5; 0.95 scale = 2.375 (5% slower than vanilla)
