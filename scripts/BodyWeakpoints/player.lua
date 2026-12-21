@@ -802,6 +802,9 @@ local function pm_updateOblivionShieldRaise(dt)
     local wantRaise = hasShield and notCasting and (not isAttacking) and pm_isShieldRaisePressed()
 
     if wantRaise then
+        if types.Actor.getStance(self) == types.Actor.STANCE.Nothing then
+            pcall(types.Actor.setStance, self, types.Actor.STANCE.Weapon)
+        end
         if not pm_shieldRaiseActive then
             pm_shieldRaiseActive = true
             pm_shieldRaiseTimer = 0.0
@@ -885,12 +888,20 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
     -- Strict vertical shield mesh pitch matching (even when holding V, un-aimed head/leg hits still land)
     local pitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
     local aimedMatch = false
-    if zone == 'head' then
-        aimedMatch = (pitch <= -shBox.edgePitchThresh)
-    elseif zone == 'legs' then
-        aimedMatch = (pitch >= shBox.edgePitchThresh)
+    if pm_shieldRaiseActive then
+        if zone == 'legs' then
+            aimedMatch = (pitch >= -0.10)
+        else
+            aimedMatch = (pitch <= 0.30)
+        end
     else
-        aimedMatch = (pitch >= -shBox.levelPitchMax and pitch <= shBox.levelPitchMax)
+        if zone == 'head' then
+            aimedMatch = (pitch <= -shBox.edgePitchThresh)
+        elseif zone == 'legs' then
+            aimedMatch = (pitch >= shBox.edgePitchThresh)
+        else
+            aimedMatch = (pitch >= -shBox.levelPitchMax and pitch <= shBox.levelPitchMax)
+        end
     end
     if not aimedMatch then return false end
 
