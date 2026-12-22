@@ -1322,28 +1322,20 @@ local function pm_drawTarget3DBoxAndZones(targetAct, bHx, bHy, bHz, announce)
     local headZ = botZ + (fullH * 0.72)
     local span = math.max(hw, hl)
     local glowPts = {}
-
-    -- Volumetric translucent enchantment barrier shell scaled to exact OBB body volume
-    local shellScale = math.max(0.28, math.min(2.2, span / 34.0))
-    table.insert(glowPts, { pos = util.vector3(ctr.x, ctr.y, botZ + (fullH * 0.35)), zone = 'shell', scale = shellScale })
-    if fullH > 72.0 then
-        table.insert(glowPts, { pos = util.vector3(ctr.x, ctr.y, botZ + (fullH * 0.68)), zone = 'shell', scale = shellScale * 0.88 })
+    local shellScale = math.max(0.32, math.min(2.4, span / 32.0))
+    table.insert(glowPts, { pos = util.vector3(ctr.x, ctr.y, botZ + (fullH * 0.36)), zone = 'shell', scale = shellScale })
+    if fullH > 68.0 then
+        table.insert(glowPts, { pos = util.vector3(ctr.x, ctr.y, botZ + (fullH * 0.70)), zone = 'shell', scale = shellScale * 0.90 })
     end
-
-    -- Smooth enchantment aura outline along the rotated OBB corners & head weakpoint crown
     local corners = { { -hw, -hl }, { hw, -hl }, { hw, hl }, { -hw, hl } }
     for _, c in ipairs(corners) do
         local cXY = util.vector3(ctr.x, ctr.y, 0) + (right * c[1]) + (fwd * c[2])
-        table.insert(glowPts, { pos = util.vector3(cXY.x, cXY.y, botZ + 4.0), zone = 'torso', scale = 0.32 })
-        table.insert(glowPts, { pos = util.vector3(cXY.x, cXY.y, headZ),      zone = 'head',  scale = 0.34 })
+        table.insert(glowPts, { pos = util.vector3(cXY.x, cXY.y, botZ + 4.0), zone = 'torso', scale = 0.34 })
+        table.insert(glowPts, { pos = util.vector3(cXY.x, cXY.y, headZ),      zone = 'head',  scale = 0.36 })
     end
     core.sendGlobalEvent('PM_DevEnchantGlow', { pts = glowPts })
-
     if announce then
-        local boxMsg = string.format("[DEV 3D OBB] %s | W=%.1f L=%.1f H=%.0f | BotZ=%.0f TopZ=%.0f",
-            tostring(targetAct.recordId or "actor"), hw, hl, fullH, botZ, topZ)
-        ui.showMessage(boxMsg)
-        print(boxMsg)
+        ui.showMessage(string.format('[DEV 3D OBB] %s | W=%.1f L=%.1f H=%.0f', tostring(targetAct.recordId or 'actor'), hw, hl, fullH))
     end
 end
 
@@ -1368,10 +1360,13 @@ local function pm_updateDevReticleScanner(now)
                 hx, hy, hz = pm_resolveExactEntityBounds(act, hx, hy, hz)
                 hx, hy, hz = pm_getEquipmentHitboxExpansion(act, hx, hy, hz)
                 local fullH = hz * 2.0
-                local proj = math.max(0.0, tx * aimDir3D.x + ty * aimDir3D.y + ((ap.z + hz) - eyeOrigin.z) * aimDir3D.z)
+                local obbScan = pm_getActorOBB(act)
+                local sxT, syT, szT = obbScan.center.x - eyeOrigin.x, obbScan.center.y - eyeOrigin.y, obbScan.center.z - eyeOrigin.z
+                local proj = math.max(0.0, sxT * aimDir3D.x + syT * aimDir3D.y + szT * aimDir3D.z)
                 local pt = eyeOrigin + (aimDir3D * proj)
                 local rad = math.max(hx, hy) + 3.0
-                if ((pt.x - ap.x)^2 + (pt.y - ap.y)^2) <= (rad * rad) and pt.z >= (ap.z - 4.0) and pt.z <= (ap.z + fullH + 2.0) then
+                local radObb = math.max(obbScan.halfW, obbScan.halfL) + 6.0
+                if ((pt.x - obbScan.center.x)^2 + (pt.y - obbScan.center.y)^2) <= (radObb * radObb) and pt.z >= (obbScan.botZ - 6.0) and pt.z <= (obbScan.topZ + 6.0) then
                     if proj < bestD then
                         bestD, bestAct, bHx, bHy, bHz = proj, act, hx, hy, hz
                         local zR = math.max(0.0, math.min(1.0, (pt.z - ap.z) / math.max(1.0, fullH)))
