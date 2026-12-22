@@ -83,6 +83,7 @@ local function spawnHitReactionSparks(pos, scale, fxType)
     local s = scale or 0.75
     if pm_hasImpactEffects then return end
         pcall(world.vfx.spawn, 'meshes\\e\\magic_hit_dst.nif', pos, { scale = s * 0.55 })
+end
 
 local function onKineticFX(data)
     if not data or not data.pos then return end

@@ -49,6 +49,7 @@ local pm_momentumStacks = 0
 local pm_stingDuration = 0.16
 local pm_lastClashTime = -10
 local pm_lastSwingEndTime = -10
+local pm_lastTargetHitTime = {}
 local pm_rayIgnoreList = nil
 local pm_fatigueSprintLocked = false
 
@@ -1080,6 +1081,8 @@ local function onCleaveTrigger(data)
         decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
         maxRange = pm_isOneHandCleaveWeapon(weapon) and math.max(getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE), getReach(weapon) * 0.88) or getReach(weapon),
         prevYaw = self.rotation:getYaw(),
+                totalYawDrag = 0.0,
+                dragSign = 0,
         extraHits = 0,
         hasFirstTarget = true,
         blocked = false,
@@ -1377,6 +1380,12 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
     for _, entry in ipairs(hits) do
         if activeSwing.blocked or activeSwing.extraHits >= maxExtraHits then break end
 
+        local nowHitChk = core.getSimulationTime()
+        if (nowHitChk - (pm_lastTargetHitTime[entry.actor.id] or -10)) < 0.55 then
+            activeSwing.hitIds[entry.actor.id] = true
+            goto continue_swing_hit
+        end
+        pm_lastTargetHitTime[entry.actor.id] = nowHitChk
         activeSwing.hitIds[entry.actor.id] = true
 
         local singleTargetDrag = isSingleTargetDragWeapon(activeSwing.weapon)
@@ -1556,6 +1565,7 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             finishSwing()
             return
         end
+        ::continue_swing_hit::
     end
 end
 
@@ -1845,6 +1855,8 @@ local function onUpdate(dt)
                 decayRate = pm_isOneHandCleaveWeapon(weapon) and 0.45 or getEffectiveDecay(weapon),
                 maxRange = pm_isOneHandCleaveWeapon(weapon) and math.max(getSetting('oneHandCleaveRange', PM_1H_CLEAVE_RANGE), getReach(weapon) * 0.88) or getReach(weapon),
                 prevYaw = self.rotation:getYaw(),
+                totalYawDrag = 0.0,
+                dragSign = 0,
                 extraHits = 0,
                 hasFirstTarget = false,
                 blocked = false,
@@ -1881,6 +1893,11 @@ local function onUpdate(dt)
     end
     local prevYaw = activeSwing.prevYaw or currYaw
     local myPos = self.position
+    local stepYawDelta = normalizeAngle(currYaw - prevYaw)
+    activeSwing.totalYawDrag = (activeSwing.totalYawDrag or 0.0) + math.abs(stepYawDelta)
+    if math.abs(stepYawDelta) >= 0.012 then
+        activeSwing.dragSign = (stepYawDelta > 0) and 1 or -1
+    end
     local hits = {}
 
     local cullPad = (activeSwing.maxRange or 180) + 90
@@ -1893,7 +1910,15 @@ local function onUpdate(dt)
             local dist, dx, dy = pm_evalActor3DHitbox(actor, myPos, activeSwing.maxRange, currPitch)
             if dist then
                 local targetYaw = math.atan2(dx, dy)
-                if isInSweptArc(targetYaw, prevYaw, currYaw, coneCos) then
+                local arcOk = false
+                if not activeSwing.hasFirstTarget then
+                    arcOk = isInSweptArc(targetYaw, prevYaw, currYaw, coneCos)
+                else
+                    local hasDragged = ((activeSwing.totalYawDrag or 0.0) >= 0.08) and (math.abs(stepYawDelta) >= 0.012)
+                    local relBlade = normalizeAngle(targetYaw - currYaw)
+                    arcOk = hasDragged and (math.abs(relBlade) <= 0.16)
+                end
+                if arcOk then
                     table.insert(hits, {
                         actor = actor,
                         dist = dist,
@@ -1924,6 +1949,7 @@ consumeRiposteMult = function()
 end
 
 local function reset()
+    pm_lastTargetHitTime = {}
     pm_momentumStacks = 0; pm_slipCounterUntil = 0; pm_fatigueSprintLocked = false; pm_stanceSprintLockUntil = 0
     activeSwing = nil
     wasAttackHeld = false
