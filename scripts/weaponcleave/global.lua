@@ -81,13 +81,8 @@ end
 local function spawnHitReactionSparks(pos, scale, fxType)
     if not pos or not world.vfx or type(world.vfx.spawn) ~= 'function' then return end
     local s = scale or 0.75
-    if pm_hasImpactEffects then
-        local meshPath = (fxType == 'clash') and 'meshes\\e\\impact\\parrySpark.nif' or 'meshes\\e\\impact\\metalSpark.nif'
-        pcall(world.vfx.spawn, meshPath, pos, { scale = s * 1.15 })
-    else
+    if pm_hasImpactEffects then return end
         pcall(world.vfx.spawn, 'meshes\\e\\magic_hit_dst.nif', pos, { scale = s * 0.55 })
-    end
-end
 
 local function onKineticFX(data)
     if not data or not data.pos then return end

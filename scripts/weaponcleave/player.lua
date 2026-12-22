@@ -828,9 +828,11 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local camOffset = (eyeOrigin - myPos):length()
     local maxRayReach = maxRange + camOffset
 
-    local bodyRadius = math.min(54.0, math.max(hx, hy) * 0.65)
+    local tFat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(actor)
+    local isKnockedDown = (tFat ~= nil and (tFat.current or 1) <= 0)
+    local bodyRadius = isKnockedDown and math.max(38.0, math.min(58.0, math.max(hx, hy) * 1.15)) or math.min(54.0, math.max(hx, hy) * 0.65)
     local capBotZ = actPos.z
-    local capTopZ = actPos.z + math.max(42.0, fullHeight)
+    local capTopZ = isKnockedDown and (actPos.z + 36.0) or (actPos.z + math.max(42.0, fullHeight))
 
     local worldUp = util.vector3(0, 0, 1)
     local right3D = aimDir3D:cross(worldUp)
@@ -898,7 +900,8 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
             pm_rayIgnoreList[1] = self
             pm_rayIgnoreList[2] = actor
             local okRay, ray = pcall(nearby.castRay, eyeOrigin, exactHitPos, { ignore = pm_rayIgnoreList })
-            if okRay and ray and ray.hit and pm_isSolidObstacle(ray.hitObject) then
+    local isFloorHit = (ray and ray.hitNormal and ray.hitNormal.z > 0.60)
+    if okRay and ray and ray.hit and (not isFloorHit) and pm_isSolidObstacle(ray.hitObject) then
                 losOk = false
             end
             activeSwing.losCache[actor.id] = losOk
@@ -921,7 +924,8 @@ local function pm_checkWallStrike(swing)
     local eye = self.position + util.vector3(0, 0, 108)
     local reach = math.min(165, (swing.maxRange or BASE_REACH) * 0.82)
     local okRay, ray = pcall(nearby.castRay, eye, eye + (dir * reach), { ignore = self })
-    if okRay and ray and ray.hit and pm_isSolidObstacle(ray.hitObject) then
+    local isFloorHit = (ray and ray.hitNormal and ray.hitNormal.z > 0.60)
+    if okRay and ray and ray.hit and (not isFloorHit) and pm_isSolidObstacle(ray.hitObject) then
         local pitchNow = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch() or 0
         local isVerticalChop = (math.abs(pitchNow) >= 0.30)
         local isThrust = (swing.attackType == 'thrust')
@@ -937,7 +941,7 @@ local function pm_checkWallStrike(swing)
             pm_stingPitch = -0.016
             pm_stingRoll = 0.020
         end
-        return true
+        return (not isVerticalChop and not isThrust)
     end
     return false
 end

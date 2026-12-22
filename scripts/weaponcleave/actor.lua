@@ -352,7 +352,9 @@ local function pm_applyPoiseDamage(amount, attacker, impactPos)
     pm_poiseCur = math.max(0, pm_poiseCur - effAmount)
     if pm_poiseCur <= 0 then
         pm_poiseCur = pm_poiseMax * ((fatRatio < 0.30) and 0.45 or 0.65)
-        pm_fx(impactPos or (self.position + util.vector3(0, 0, 92)), 'poise_break', true)
+        if not fat or (fat.current or 0) > 0 then
+            pm_fx(impactPos or (self.position + util.vector3(0, 0, 92)), 'poise_break', true)
+        end
         pcall(animation.playBlended, self, 'hit1', { loops = 0, priority = animation.PRIORITY.Hit })
         if fat then fat.current = math.max(0, fat.current - ((fatRatio < 0.30) and 28 or 20)) end
         if attacker then pm_pushActorAway(attacker, (ar >= 45) and 18 or 28) end
