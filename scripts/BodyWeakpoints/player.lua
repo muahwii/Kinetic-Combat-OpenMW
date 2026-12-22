@@ -92,6 +92,19 @@ local SLOT_REF_WEIGHT = {
 }
 
 -- State
+local pm_breathPhase = 0
+local pm_lastBreathSoundTime = -100
+local pm_lastShieldBlockAttackerId = nil
+local pm_lastShieldBlockTime = -100
+local pm_nextShieldRaiseAllowedAt = 0
+local pm_shieldGuardBrokenUntil = 0
+local pm_shieldRaiseActive = false
+local pm_shieldRaiseTimer = 0
+local pm_slotLastCondition = {}
+local pm_unarmedDummyActive = false
+local pm_visualShieldActive = false
+local pm_wasAirborne = false
+local pm_wasShieldRaisePressed = false
 local headDebuffTimer = 0
 local legRootTimer = 0
 local appliedLegSpeedPenalty = 0
@@ -769,6 +782,15 @@ local function pm_isShieldRaisePressed()
         end
     end
     return input.isKeyPressed(input.KEY.V)
+end
+
+local function bw_isNGardeActive()
+    return pm_isNGardeActivePlayer()
+end
+
+local function bw_isCantTouchThisActive()
+    return (I and (I.CantTouchThis ~= nil or I.cantouchthis ~= nil))
+        or (core.contentFiles and (core.contentFiles.has("cantouchthis.omwscripts") or core.contentFiles.has("CantTouchThis.omwscripts") or core.contentFiles.has("cantouchthis.esp") or core.contentFiles.has("CantTouchThis.esp")))
 end
 
 local function pm_updateOblivionShieldRaise(dt)
