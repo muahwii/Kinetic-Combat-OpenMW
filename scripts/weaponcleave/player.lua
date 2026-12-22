@@ -1320,29 +1320,22 @@ local function pm_drawTarget3DBoxAndZones(targetAct, bHx, bHy, bHz, announce)
     local hw, hl, botZ, topZ = obb.halfW, obb.halfL, obb.botZ, obb.topZ
     local fullH = math.max(12.0, topZ - botZ)
     local headZ = botZ + (fullH * 0.72)
-    local legsZ = botZ + (fullH * 0.35)
+    local span = math.max(hw, hl)
     local glowPts = {}
 
-    -- 4 vertical enchantment edge pillars + perimeter rings
-    local corners = {
-        { -hw, -hl }, { hw, -hl }, { hw, hl }, { -hw, hl }
-    }
-    for _, c in ipairs(corners) do
-        local baseXY = util.vector3(ctr.x, ctr.y, 0) + (right * c[1]) + (fwd * c[2])
-        for step = 0, 4 do
-            local z = botZ + (fullH * (step / 4.0))
-            local zTag = (z >= headZ) and 'head' or ((z <= legsZ) and 'legs' or 'torso')
-            table.insert(glowPts, { pos = util.vector3(baseXY.x, baseXY.y, z), zone = zTag, scale = 0.38 })
-        end
+    -- Volumetric translucent enchantment barrier shell scaled to exact OBB body volume
+    local shellScale = math.max(0.28, math.min(2.2, span / 34.0))
+    table.insert(glowPts, { pos = util.vector3(ctr.x, ctr.y, botZ + (fullH * 0.35)), zone = 'shell', scale = shellScale })
+    if fullH > 72.0 then
+        table.insert(glowPts, { pos = util.vector3(ctr.x, ctr.y, botZ + (fullH * 0.68)), zone = 'shell', scale = shellScale * 0.88 })
     end
-    -- Mid-edge perimeter glow points on top & head weakpoint crown ring
-    local midEdges = {
-        { 0, -hl }, { 0, hl }, { -hw, 0 }, { hw, 0 }
-    }
-    for _, m in ipairs(midEdges) do
-        local mXY = util.vector3(ctr.x, ctr.y, 0) + (right * m[1]) + (fwd * m[2])
-        table.insert(glowPts, { pos = util.vector3(mXY.x, mXY.y, headZ), zone = 'head', scale = 0.42 })
-        table.insert(glowPts, { pos = util.vector3(mXY.x, mXY.y, botZ),  zone = 'legs', scale = 0.34 })
+
+    -- Smooth enchantment aura outline along the rotated OBB corners & head weakpoint crown
+    local corners = { { -hw, -hl }, { hw, -hl }, { hw, hl }, { -hw, hl } }
+    for _, c in ipairs(corners) do
+        local cXY = util.vector3(ctr.x, ctr.y, 0) + (right * c[1]) + (fwd * c[2])
+        table.insert(glowPts, { pos = util.vector3(cXY.x, cXY.y, botZ + 4.0), zone = 'torso', scale = 0.32 })
+        table.insert(glowPts, { pos = util.vector3(cXY.x, cXY.y, headZ),      zone = 'head',  scale = 0.34 })
     end
     core.sendGlobalEvent('PM_DevEnchantGlow', { pts = glowPts })
 

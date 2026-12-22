@@ -89,10 +89,10 @@ local function onDevEnchantGlow(data)
     if not data or not data.pts or not world.vfx or type(world.vfx.spawn) ~= 'function' then return end
     for _, item in ipairs(data.pts) do
         if item.pos then
-            local nif = (item.zone == 'head') and 'meshes\\e\\magic_hit_dst.nif'
-                or ((item.zone == 'legs') and 'meshes\\e\\magic_hit_mysticism.nif'
-                or 'meshes\\e\\magic_hit_alteration.nif')
-            pcall(world.vfx.spawn, nif, item.pos, { scale = item.scale or 0.42 })
+            local nif = (item.zone == 'shell') and 'meshes\\e\\magic_shield.nif'
+                or ((item.zone == 'head') and 'meshes\\e\\magic_cast_restoration.nif'
+                or 'meshes\\e\\magic_cast_alteration.nif')
+            pcall(world.vfx.spawn, nif, item.pos, { scale = item.scale or 0.55 })
         end
     end
 end
