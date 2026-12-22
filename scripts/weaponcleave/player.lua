@@ -881,6 +881,102 @@ local function pm_getActorOBB(actor)
     return { center = bodyCtr, fwd = fwd, right = right, halfW = hx, halfL = hy, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
 end
 
+local function pm_getActorCapsuleRig(actor)
+    local ap = actor.position
+    local yaw = actor.rotation:getYaw()
+    local fwd = util.vector3(math.sin(yaw), math.cos(yaw), 0)
+    local right = util.vector3(math.cos(yaw), -math.sin(yaw), 0)
+    local s = math.max(0.1, actor.scale or 1.0)
+    local recId = string.lower(tostring(actor.recordId or ''))
+
+    local okB, bbox = pcall(function() return actor:getBoundingBox() end)
+    local hasValidBox = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0.5 and bbox.halfSize.x < 5000.0 and bbox.halfSize.z > 0.5 and bbox.halfSize.z < 5000.0)
+    local rawHx = hasValidBox and bbox.halfSize.x or (18.0 * s)
+    local rawHy = hasValidBox and bbox.halfSize.y or (18.0 * s)
+    local rawHz = hasValidBox and bbox.halfSize.z or (62.0 * s)
+    local ctr = (hasValidBox and bbox.center) or (ap + util.vector3(0, 0, rawHz))
+
+    -- 1. Humanoid NPCs: Tight Head Sphere + Chest Torso + Pelvis/Legs + Arm Capsules
+    if types.NPC.objectIsInstance(actor) then
+        local hx, hy, hz = pm_resolveExactEntityBounds(actor, rawHx, rawHy, rawHz)
+        local fullH = math.max(48.0, hz * 2.0)
+        local chestR = math.max(7.5, math.min(16.0, math.min(hx, hy) * 0.78))
+        local headR  = math.max(5.5, math.min(9.0, chestR * 0.68))
+        local legR   = math.max(7.0, chestR * 0.88)
+        local armR   = math.max(4.0, chestR * 0.42)
+        local parts = {
+            { zone = 'head',  p0 = util.vector3(ap.x, ap.y, ap.z + fullH * 0.80), p1 = util.vector3(ap.x, ap.y, ap.z + fullH * 0.96), r = headR },
+            { zone = 'torso', p0 = util.vector3(ap.x, ap.y, ap.z + fullH * 0.48), p1 = util.vector3(ap.x, ap.y, ap.z + fullH * 0.76), r = chestR },
+            { zone = 'legs',  p0 = util.vector3(ap.x, ap.y, ap.z + 4.0),          p1 = util.vector3(ap.x, ap.y, ap.z + fullH * 0.46), r = legR },
+            { zone = 'arm',   p0 = util.vector3(ap.x, ap.y, ap.z + fullH * 0.50) - right * (chestR + 2.0), p1 = util.vector3(ap.x, ap.y, ap.z + fullH * 0.72) - right * (chestR + 1.5), r = armR },
+            { zone = 'arm',   p0 = util.vector3(ap.x, ap.y, ap.z + fullH * 0.50) + right * (chestR + 2.0), p1 = util.vector3(ap.x, ap.y, ap.z + fullH * 0.72) + right * (chestR + 1.5), r = armR },
+        }
+        return parts
+    end
+
+    -- 2. Betty / Bull Netch: Floating Dome Bell + Narrow Upper Tentacle Core (zero tentacle air bloat)
+    if string.find(recId, 'netch', 1, true) then
+        local domeR = math.min(44.0, math.max(26.0, rawHx * 0.30))
+        local domeZ = ctr.z + (rawHz * 0.62)
+        return {
+            { zone = 'head',  p0 = util.vector3(ctr.x, ctr.y, domeZ - domeR * 0.35), p1 = util.vector3(ctr.x, ctr.y, domeZ + domeR * 0.55), r = domeR },
+            { zone = 'torso', p0 = util.vector3(ctr.x, ctr.y, ctr.z + rawHz * 0.05), p1 = util.vector3(ctr.x, ctr.y, domeZ - domeR * 0.25), r = domeR * 0.34 },
+        }
+    end
+
+    -- 3. Cliff Racer: Head/Beak + Chest/Torso + Tapered Tail Spine (zero wingtip bloat)
+    if string.find(recId, 'racer', 1, true) then
+        local cPos = util.vector3(ctr.x, ctr.y, ctr.z)
+        return {
+            { zone = 'head',  p0 = cPos + fwd * (22.0 * s) + util.vector3(0, 0, 12.0 * s), p1 = cPos + fwd * (36.0 * s) + util.vector3(0, 0, 18.0 * s), r = 9.5 * s },
+            { zone = 'torso', p0 = cPos - fwd * (8.0 * s),                                p1 = cPos + fwd * (20.0 * s) + util.vector3(0, 0, 8.0 * s),  r = 14.5 * s },
+            { zone = 'legs',  p0 = cPos - fwd * (42.0 * s) - util.vector3(0, 0, 14.0 * s), p1 = cPos - fwd * (10.0 * s),                               r = 7.0 * s },
+        }
+    end
+
+    -- 4. Guar / Alit / Kagouti: Snout/Head + Ribcage + Pelvis + Tapered Tail (tightly follows spine!)
+    if string.find(recId, 'guar', 1, true) or string.find(recId, 'alit', 1, true) or string.find(recId, 'kagouti', 1, true) then
+        local isGuar = string.find(recId, 'guar', 1, true) ~= nil
+        local g = isGuar and 1.0 or 0.85
+        return {
+            { zone = 'head',  p0 = ap + fwd * (56.0 * g * s) + util.vector3(0, 0, 56.0 * g * s), p1 = ap + fwd * (84.0 * g * s) + util.vector3(0, 0, 62.0 * g * s), r = 16.0 * g * s },
+            { zone = 'torso', p0 = ap + fwd * (18.0 * g * s) + util.vector3(0, 0, 46.0 * g * s), p1 = ap + fwd * (54.0 * g * s) + util.vector3(0, 0, 54.0 * g * s), r = 21.0 * g * s },
+            { zone = 'legs',  p0 = ap - fwd * (16.0 * g * s) + util.vector3(0, 0, 36.0 * g * s), p1 = ap + fwd * (16.0 * g * s) + util.vector3(0, 0, 44.0 * g * s), r = 18.0 * g * s },
+            { zone = 'legs',  p0 = ap - fwd * (68.0 * g * s) + util.vector3(0, 0, 26.0 * g * s), p1 = ap - fwd * (20.0 * g * s) + util.vector3(0, 0, 34.0 * g * s), r = 7.5 * g * s },
+        }
+    end
+
+    -- 5. Nix-Hound / Rat: Low Spine Snout + Torso + Rear
+    if string.find(recId, 'hound', 1, true) or string.find(recId, 'rat', 1, true) then
+        local rScale = string.find(recId, 'rat', 1, true) and 0.55 or 1.0
+        return {
+            { zone = 'head',  p0 = ap + fwd * (24.0 * rScale * s) + util.vector3(0, 0, 24.0 * rScale * s), p1 = ap + fwd * (42.0 * rScale * s) + util.vector3(0, 0, 26.0 * rScale * s), r = 10.5 * rScale * s },
+            { zone = 'torso', p0 = ap - fwd * (18.0 * rScale * s) + util.vector3(0, 0, 22.0 * rScale * s), p1 = ap + fwd * (22.0 * rScale * s) + util.vector3(0, 0, 24.0 * rScale * s), r = 14.0 * rScale * s },
+        }
+    end
+
+    -- 6. Centurion Spider / Mudcrab / Scrib: Compact Central Carapace/Chassis Only
+    if string.find(recId, 'spider', 1, true) or string.find(recId, 'crab', 1, true) or string.find(recId, 'scrib', 1, true) then
+        local isSpider = string.find(recId, 'spider', 1, true) ~= nil
+        local rBody = (isSpider and 18.0 or 14.5) * s
+        local hTop  = (isSpider and 34.0 or 18.0) * s
+        return {
+            { zone = 'torso', p0 = ap + util.vector3(0, 0, 4.0 * s), p1 = ap + util.vector3(0, 0, hTop), r = rBody },
+        }
+    end
+
+    -- 7. Atronachs / Bipedal Creatures (Skeleton, Dremora, Ogrim, Spriggan, Riekling, Centurion, etc.)
+    local hx, hy, hz = pm_resolveExactEntityBounds(actor, rawHx, rawHy, rawHz)
+    local fullH = math.max(32.0, hz * 2.0)
+    local isAtronach = string.find(recId, 'atronach', 1, true) ~= nil
+    local coreR = isAtronach and (13.5 * s) or math.max(6.5, math.min(34.0, math.min(hx, hy) * 0.85))
+    return {
+        { zone = 'head',  p0 = ap + util.vector3(0, 0, fullH * 0.78), p1 = ap + util.vector3(0, 0, fullH * 0.96), r = coreR * 0.72 },
+        { zone = 'torso', p0 = ap + util.vector3(0, 0, fullH * 0.44), p1 = ap + util.vector3(0, 0, fullH * 0.76), r = coreR },
+        { zone = 'legs',  p0 = ap + util.vector3(0, 0, 4.0),          p1 = ap + util.vector3(0, 0, fullH * 0.42), r = coreR * 0.88 },
+    }
+end
+
 local function pm_getCrosshairRay3D()
     local origin = nil
     local dir = nil
@@ -946,7 +1042,20 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
 
     local tFat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(actor)
     local isKnockedDown = (tFat ~= nil and (tFat.current or 1) <= 0)
-    local obb = pm_getActorOBB(actor)
+    local rig = pm_getActorCapsuleRig(actor)
+    local minX, minY, minZ = 1e9, 1e9, 1e9
+    local maxX, maxY, maxZ = -1e9, -1e9, -1e9
+    local maxCapR = 8.0
+    for _, cap in ipairs(rig) do
+        if cap.r > maxCapR then maxCapR = cap.r end
+        minX = math.min(minX, cap.p0.x - cap.r, cap.p1.x - cap.r)
+        maxX = math.max(maxX, cap.p0.x + cap.r, cap.p1.x + cap.r)
+        minY = math.min(minY, cap.p0.y - cap.r, cap.p1.y - cap.r)
+        maxY = math.max(maxY, cap.p0.y + cap.r, cap.p1.y + cap.r)
+        minZ = math.min(minZ, cap.p0.z - cap.r, cap.p1.z - cap.r)
+        maxZ = math.max(maxZ, cap.p0.z + cap.r, cap.p1.z + cap.r)
+    end
+    local obb = { center = util.vector3((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5), halfW = maxCapR, halfL = maxCapR, botZ = minZ, topZ = maxZ }
     actPos = obb.center
     local obbSpan = math.max(obb.halfW, obb.halfL)
     local bodyRadius = isKnockedDown and math.max(38.0, math.min(58.0, obbSpan * 1.15)) or math.min(48.0, obbSpan * 0.92)
@@ -1315,27 +1424,25 @@ end
 
 local function pm_drawTarget3DBoxAndZones(targetAct, bHx, bHy, bHz, announce)
     if not targetAct or not targetAct:isValid() then return end
-    local obb = pm_getActorOBB(targetAct)
-    local ctr, fwd, right = obb.center, obb.fwd, obb.right
-    local hw, hl, botZ, topZ = obb.halfW, obb.halfL, obb.botZ, obb.topZ
-    local fullH = math.max(12.0, topZ - botZ)
-    local headZ = botZ + (fullH * 0.72)
-    local span = math.max(hw, hl)
+    local rig = pm_getActorCapsuleRig(targetAct)
     local glowPts = {}
-    local shellScale = math.max(0.32, math.min(2.4, span / 32.0))
-    table.insert(glowPts, { pos = util.vector3(ctr.x, ctr.y, botZ + (fullH * 0.36)), zone = 'shell', scale = shellScale })
-    if fullH > 68.0 then
-        table.insert(glowPts, { pos = util.vector3(ctr.x, ctr.y, botZ + (fullH * 0.70)), zone = 'shell', scale = shellScale * 0.90 })
-    end
-    local corners = { { -hw, -hl }, { hw, -hl }, { hw, hl }, { -hw, hl } }
-    for _, c in ipairs(corners) do
-        local cXY = util.vector3(ctr.x, ctr.y, 0) + (right * c[1]) + (fwd * c[2])
-        table.insert(glowPts, { pos = util.vector3(cXY.x, cXY.y, botZ + 4.0), zone = 'torso', scale = 0.34 })
-        table.insert(glowPts, { pos = util.vector3(cXY.x, cXY.y, headZ),      zone = 'head',  scale = 0.36 })
+    for _, cap in ipairs(rig) do
+        local seg = cap.p1 - cap.p0
+        local segLen = seg:length()
+        local steps = math.max(1, math.min(4, math.floor(segLen / math.max(8.0, cap.r * 1.1)) + 1))
+        local auraScale = math.max(0.14, math.min(1.45, cap.r / 30.0))
+        for st = 0, steps do
+            local t = (steps == 0) and 0.5 or (st / steps)
+            local pt = cap.p0 + (seg * t)
+            table.insert(glowPts, { pos = pt, zone = 'shell', scale = auraScale })
+        end
+        if cap.zone == 'head' then
+            table.insert(glowPts, { pos = (cap.p0 + cap.p1) * 0.5, zone = 'head', scale = auraScale * 0.95 })
+        end
     end
     core.sendGlobalEvent('PM_DevEnchantGlow', { pts = glowPts })
     if announce then
-        ui.showMessage(string.format('[DEV 3D OBB] %s | W=%.1f L=%.1f H=%.0f', tostring(targetAct.recordId or 'actor'), hw, hl, fullH))
+        ui.showMessage(string.format("[DEV CAPSULE RIG] %s | %d tight body capsules active", tostring(targetAct.recordId or "actor"), #rig))
     end
 end
 
