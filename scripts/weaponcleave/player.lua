@@ -1679,16 +1679,7 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
             end
         end
 
-        if isFirstTargetOfSwing and sweetMult > 1.05 and not isHandleHit then
-            activeSwing.currentDamage = activeSwing.currentDamage * 1.15
-        end
 
-        local rhythmMult = (activeSwing.isRhythmChain and not isHandleHit) and 1.10 or 1.0
-        if activeSwing.isRhythmChain and not isHandleHit then
-            fatigueBonus = fatigueBonus + 6
-        end
-        local turnDelta = math.abs(normalizeAngle(currYaw - prevYaw))
-        local torqueMult = (not isHandleHit and turnDelta >= 0.04) and (1.0 + math.min(0.15, (turnDelta - 0.04) * 0.75)) or 1.0
 
         local grazeMult = 1.0
         if not isHandleHit and activeSwing.startTime and activeSwing.endTime and activeSwing.endTime > activeSwing.startTime then
@@ -1699,7 +1690,7 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
                 fatigueBonus = math.floor(fatigueBonus * 0.75)
             end
         end
-        local combinedMult = math.min(1.20, sweetMult * momMult * slipMult * plungeMult * rhythmMult * torqueMult * grazeMult)
+        local combinedMult = math.min(1.20, sweetMult * momMult * slipMult * plungeMult * grazeMult)
         local dmg = math.floor(activeSwing.currentDamage * combinedMult)
         if dmg < MIN_DAMAGE then
             finishSwing()
