@@ -983,20 +983,27 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
 
     -- Top-rim overhead skim when an enemy hits the upper rim of the shield without full overhead pitch cover
     local isTopRimSkim = false
+    local isBottomRimSkim = false
     if zone == 'head' then
         if pm_shieldRaiseActive then
             isTopRimSkim = (pitch > 0.15)
         else
             isTopRimSkim = (pitch > -shBox.edgePitchThresh and pitch <= 0.14)
         end
+    elseif zone == 'legs' then
+        if pm_shieldRaiseActive then
+            isBottomRimSkim = (pitch < 0.32)
+        else
+            isBottomRimSkim = (pitch < 0.22)
+        end
     end
 
     -- Outer side-rim skim when an attack clips the outer 0.08 edge of the shield plate
     local isSideRimSkim = (not isInnerFaceClose) and (fwdDot < (effMinDot + 0.08))
 
-    if isTopRimSkim or isSideRimSkim then
+    if isTopRimSkim or isBottomRimSkim or isSideRimSkim then
         local rawDmg = (attack.damage and attack.damage.health) or 10
-        local slipFrac = isTopRimSkim and math.max(0.20, 0.50 - (blkSkill * 0.003)) or 0.25
+        local slipFrac = (isTopRimSkim or isBottomRimSkim) and math.max(0.20, 0.50 - (blkSkill * 0.003)) or 0.25
         if attack.damage then
             attack.damage.health = math.max(2, math.floor(rawDmg * slipFrac + 0.5))
             attack.damage.fatigue = math.max(2, math.floor((attack.damage.fatigue or 6) * 0.5))
@@ -1004,10 +1011,11 @@ local function pm_tryDirectionalShieldBlock(attack, zone)
         if not pm_shieldRaiseActive then
             pcall(animation.cancel, self, 'shield')
         end
-        local rimZ = isTopRimSkim and 118 or 88
+        local rimZ = isTopRimSkim and 118 or (isBottomRimSkim and 34 or 88)
         local fxPos = self.position + util.vector3(math.sin(yaw) * (shBox.plateRadius + 10.0), math.cos(yaw) * (shBox.plateRadius + 10.0), rimZ)
         core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = false })
-        bw_reportDevIncoming(isTopRimSkim and 'SHIELD TOP-RIM SKIM' or 'SHIELD SIDE-RIM SKIM', zone, fwdDot, pitch, fxPos)
+        local rimLabel = isTopRimSkim and 'SHIELD TOP-RIM SKIM' or (isBottomRimSkim and 'SHIELD BOTTOM-RIM SKIM' or 'SHIELD SIDE-RIM SKIM')
+        bw_reportDevIncoming(rimLabel, zone, fwdDot, pitch, fxPos)
         pcall(ambient.playSound, 'Light Armor Hit', { volume = 0.85, pitch = 1.22 })
         bw_nativeRumble(0.40, 0.50, 70)
         return true
