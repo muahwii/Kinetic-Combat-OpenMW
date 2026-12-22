@@ -759,6 +759,18 @@ local function pm_applyFootworkExposure(attack)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
     end
 end
+local pm_shieldRaiseSpeedAnchor = 0
+
+local function pm_isShieldRaisePressed()
+    if input.getBooleanActionValue then
+        local ok, val = pcall(input.getBooleanActionValue, 'PM_ShieldRaise')
+        if ok and val ~= nil then
+            return val == true
+        end
+    end
+    return input.isKeyPressed(input.KEY.V)
+end
+
 local function pm_updateOblivionShieldRaise(dt)
     local hasShield = pm_playerHasShield()
     local rightEq = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
@@ -799,7 +811,7 @@ local function pm_updateOblivionShieldRaise(dt)
             pm_nextShieldRaiseAllowedAt = core.getSimulationTime() + 1.0
             pcall(animation.cancel, self, 'shield')
         end
-        if pm_shieldRaiseSpeedAnchor > 0 then
+        if (pm_shieldRaiseSpeedAnchor or 0) > 0 then
             local spd = types.Actor.stats and types.Actor.stats.attributes and types.Actor.stats.attributes.speed(self)
             if spd then spd.modifier = (spd.modifier or 0) + pm_shieldRaiseSpeedAnchor end
             pm_shieldRaiseSpeedAnchor = 0
@@ -1429,7 +1441,7 @@ return {
         end,
 
         onInactive = function()
-            if pm_shieldRaiseSpeedAnchor > 0 then
+            if (pm_shieldRaiseSpeedAnchor or 0) > 0 then
                 local spd = types.Actor.stats and types.Actor.stats.attributes and types.Actor.stats.attributes.speed(self)
                 if spd then spd.modifier = (spd.modifier or 0) + pm_shieldRaiseSpeedAnchor end
                 pm_shieldRaiseSpeedAnchor = 0
