@@ -941,8 +941,7 @@ local function pm_getActorCapsuleRig(actor)
         return {
             { zone = 'head',  p0 = ap + fwd * (56.0 * g * s) + util.vector3(0, 0, 56.0 * g * s), p1 = ap + fwd * (84.0 * g * s) + util.vector3(0, 0, 62.0 * g * s), r = 16.0 * g * s },
             { zone = 'torso', p0 = ap + fwd * (18.0 * g * s) + util.vector3(0, 0, 46.0 * g * s), p1 = ap + fwd * (54.0 * g * s) + util.vector3(0, 0, 54.0 * g * s), r = 21.0 * g * s },
-            { zone = 'legs',  p0 = ap - fwd * (16.0 * g * s) + util.vector3(0, 0, 36.0 * g * s), p1 = ap + fwd * (16.0 * g * s) + util.vector3(0, 0, 44.0 * g * s), r = 18.0 * g * s },
-            { zone = 'legs',  p0 = ap - fwd * (68.0 * g * s) + util.vector3(0, 0, 26.0 * g * s), p1 = ap - fwd * (20.0 * g * s) + util.vector3(0, 0, 34.0 * g * s), r = 7.5 * g * s },
+            { zone = 'legs',  p0 = ap - fwd * (10.0 * g * s) + util.vector3(0, 0, 34.0 * g * s), p1 = ap + fwd * (14.0 * g * s) + util.vector3(0, 0, 42.0 * g * s), r = 15.5 * g * s },
         }
     end
 
@@ -1094,7 +1093,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
         or { -0.28, -0.14, 0.0, 0.14, 0.28 })
 
     local rayPad = isCleaveTarget and 7.0
-        or ((atkType == 'thrust') and 1.5
+        or ((atkType == 'thrust') and 0.0
         or ((atkType == 'chop') and 3.5
         or 5.0))
 
