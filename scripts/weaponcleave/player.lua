@@ -1,3 +1,4 @@
+local ambient = require('openmw.ambient')
 local Armor = require('openmw.types').Armor
 local ui = require('openmw.ui')
 local onShieldBlocked

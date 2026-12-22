@@ -759,112 +759,6 @@ local function pm_applyFootworkExposure(attack)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + 14
     end
 end
-local pm_lastShieldBashTime = -100
-local pm_wasAirborne = false
-local pm_breathPhase = 0.0
-local pm_lastBreathSoundTime = -100
-local pm_slotLastCondition = {}
-
-local function pm_tryShieldBash()
-    local nowB = core.getSimulationTime()
-    if (nowB - pm_lastShieldBashTime) < 0.65 then return false end
-    local fat = types.Actor.stats.dynamic.fatigue(self)
-    if fat and fat.current < 10 then return false end
-    pm_lastShieldBashTime = nowB
-    if fat then fat.current = math.max(0, fat.current - 12) end
-
-    pcall(animation.playBlended, self, 'shield', {
-        priority = animation.PRIORITY.Weapon + 2,
-        speed = 2.4,
-        loops = 1,
-        startKey = 'block start',
-        stopKey = 'block stop',
-        autoDisable = false,
-    })
-    pcall(ambient.playSound, 'SwishM', { volume = 0.85, pitch = 0.88 })
-
-    local pSh = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedLeft)
-    local shRec = (pSh and pSh:isValid() and types.Armor.objectIsInstance(pSh)) and types.Armor.record(pSh) or nil
-    local shWt = (shRec and shRec.weight) or 10.0
-    local blkSkill = (types.NPC and types.NPC.stats and types.NPC.stats.skills and types.NPC.stats.skills.block(self).modified) or 25
-    local stamDrain = math.floor(18 + (blkSkill * 0.12) + (shWt * 0.35) + 0.5)
-    local poiseDmg = math.floor(24 + (shWt * 0.50) + 0.5)
-
-    local yaw = self.rotation:getYaw()
-    local fwdX, fwdY = math.sin(yaw), math.cos(yaw)
-    local myPos = self.position
-    local hitAny = false
-    for _, act in ipairs(nearby.actors) do
-        if act.id ~= self.id and act:isValid() and not types.Actor.isDead(act) then
-            local dx = act.position.x - myPos.x
-            local dy = act.position.y - myPos.y
-            local dz = math.abs(act.position.z - myPos.z)
-            local dist = math.sqrt(dx * dx + dy * dy)
-            if dist > 0.01 and dist <= 112.0 and dz <= 95.0 then
-                local dot = (dx * fwdX + dy * fwdY) / dist
-                if dot >= 0.62 then
-                    hitAny = true
-                    act:sendEvent('PM_HandleShove', {
-                        attacker = self.object,
-                        pushDist = 38,
-                        poiseDamage = poiseDmg,
-                    })
-                    act:sendEvent('WeaponCleave_Parried', { fatigueDrain = stamDrain })
-                    local fxPos = act.position + util.vector3(0, 0, 88)
-                    core.sendGlobalEvent('PM_KineticFX', { pos = fxPos, fxType = 'shield_skim', sparks = true, hitstop = true })
-                end
-            end
-        end
-    end
-    if hitAny then
-        pcall(ambient.playSound, 'Heavy Armor Hit', { volume = 0.95, pitch = 0.94 })
-        bw_nativeRumble(0.85, 0.95, 115)
-        bw_glancePitch = -0.025
-        if camera and camera.setExtraPitch then camera.setExtraPitch(bw_glancePitch) end
-    end
-    return true
-end
-local pm_shieldRaiseActive = false
-local pm_shieldRaiseTimer = 0.0
-local pm_nextShieldRaiseAllowedAt = 0
-local pm_shieldRaiseSpeedAnchor = 0
-local pm_lastShieldBlockTime = -100
-local pm_lastShieldBlockAttackerId = nil
-local pm_shieldGuardBrokenUntil = 0
-
-pcall(function()
-    if input and input.registerAction then
-        input.registerAction({
-            key = 'PM_ShieldRaise',
-            type = input.ACTION_TYPE.Boolean,
-            l10n = 'PrecisionAndMomentum',
-            name = 'Active Shield Raise',
-            description = 'Hold to raise and hold your equipped shield up in guard stance.',
-            defaultValue = false,
-        })
-    end
-end)
-
-local function pm_isShieldRaisePressed()
-    if input and input.getBooleanActionValue then
-        local okA, val = pcall(input.getBooleanActionValue, 'PM_ShieldRaise')
-        if okA and val then return true end
-    end
-    if input and input.isKeyPressed and input.KEY and input.KEY.V and input.isKeyPressed(input.KEY.V) then
-        return true
-    end
-    return false
-end
-
-local function bw_isCantTouchThisActive()
-    return (I and (I.CantTouchThis ~= nil or I.cantouchthis ~= nil))
-        or (core.contentFiles and (core.contentFiles.has('cantouchthis.omwscripts') or core.contentFiles.has('CantTouchThis.omwscripts')))
-end
-local function bw_isNGardeActive()
-    return (I and (I.NGarde ~= nil or I.ngarde ~= nil))
-        or (core.contentFiles and (core.contentFiles.has('ngarde.omwscripts') or core.contentFiles.has('NGarde.omwscripts') or core.contentFiles.has('ngarde.esp') or core.contentFiles.has('NGarde.esp')))
-end
-
 local function pm_updateOblivionShieldRaise(dt)
     local hasShield = pm_playerHasShield()
     local rightEq = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
@@ -874,10 +768,6 @@ local function pm_updateOblivionShieldRaise(dt)
     local nowR = core.getSimulationTime()
     local guardBroken = (nowR < (pm_shieldGuardBrokenUntil or 0))
     local raiseOnCooldown = (not pm_shieldRaiseActive) and (nowR < (pm_nextShieldRaiseAllowedAt or 0))
-    if pm_shieldRaiseActive and isAttacking and hasShield and has1HWeapon and inWeapon and (not guardBroken) and (not bw_isNGardeActive()) then
-        pm_tryShieldBash()
-        isAttacking = false
-    end
     local isMounted = (I and (I.DevilishHorseRiding ~= nil or I.DevilishGuarRiding ~= nil) and types.Actor.isOnGround and (types.Actor.isOnGround(self) == false) and math.abs((self.controls and self.controls.movement) or 0) > 0.1)
     local wantRaise = hasShield and has1HWeapon and inWeapon and (not isAttacking) and (not guardBroken) and (not raiseOnCooldown) and (not isMounted) and pm_isShieldRaisePressed()
 

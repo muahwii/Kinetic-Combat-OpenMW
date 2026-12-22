@@ -1,12 +1,12 @@
-# Precision & Momentum: True 3D Combat Overhaul (v2.0.0)
+# Precision & Momentum: True 3D Combat Overhaul (v2.0.1)
 
-**For OpenMW 0.50 / 0.51 / 0.52+** *(100% pure Lua via `.omwscripts` with zero `.esp` edits â€” compatible out of the box with Tamriel Rebuilt, Project Cyrodiil, SHotN, and modded weapons/armor).*
+**For OpenMW 0.50 / 0.51 / 0.52+** *(100% pure Lua via `.omwscripts` with zero `.esp` edits Ã¢â‚¬â€ compatible out of the box with Tamriel Rebuilt, Project Cyrodiil, SHotN, and modded weapons/armor).*
 
 ## Core Systems
-- **5-Ray 3D Blade-Fan & Center-Crosshair Ray Hitboxes:** Swings trace directly along your center-screen camera ray and oriented diagonal/vertical 3D swing planes (`-89Â°` overhead to `+89Â°` underfoot) with world-geometry collision checks, multi-target cleave carry-through, late-arc grazing falloff, and indoor horizontal wall clanks that reward vertical chops and thrusts.
+- **5-Ray 3D Blade-Fan & Center-Crosshair Ray Hitboxes:** Swings trace directly along your center-screen camera ray and oriented diagonal/vertical 3D swing planes (`-89Ã‚Â°` overhead to `+89Ã‚Â°` underfoot) with world-geometry collision checks, multi-target cleave carry-through, late-arc grazing falloff, and indoor horizontal wall clanks that reward vertical chops and thrusts.
 - **Archetype-Calibrated 3D Mob & Equipment Hitboxes:** Tailored 3D hitbox proportions for bipedal humanoids (`16 x 64` + equipment bulk), giants/constructs, quadrupeds, low crawlers, and aerial flyers (`1.0s` TTL cached).
 - **Planted-Feet Shield Raise (`V`), Shield Bash & Rim Skims:** Holding **`V`** plants your feet in an active guard stance (`1.0s` cooldown on release), pressing **Attack while holding `V`** performs a close-quarters **Shield Bash**, simultaneous multi-enemy strikes break your guard/poise, and overhead or edge blows skim off shield rims.
-- **Anatomical Weakpoints & Weapon-Only Disarm:** Headshots (`>= 68%`), unified upper-arm/chest torso (`60%â€“74%`), belt-line legs (`<= 45%`), and dedicated weapon-hand disarm zones (`45%â€“65%` on armed actors only â€” disabled on weaponless creatures).
+- **Anatomical Weakpoints & Weapon-Only Disarm:** Headshots (`>= 68%`), unified upper-arm/chest torso (`60%Ã¢â‚¬â€œ74%`), belt-line legs (`<= 45%`), and dedicated weapon-hand disarm zones (`45%Ã¢â‚¬â€œ65%` on armed actors only Ã¢â‚¬â€ disabled on weaponless creatures).
 - **Dynamic 3-Segment Sweet Spots & Haft Shoves:** Every melee weapon dynamically computes `hilt`, `mid`, and `tip` sweet-spot ratios from its own stats and bounding box; point-blank strikes inside long reach land as wall-crushing haft shoves.
 - **Equalized Combat Skill Progression & `F8` 4-State Dev Mode:** Melee weapon skills and Block level at a steady `0.42` XP pace (`0.85s` throttle), and pressing **`F8`** cycles live 3D hit coordinates, 5-point blade-fan visuals, 3D hitbox corners & weakpoint rings, and combat state resets.
 
