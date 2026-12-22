@@ -1586,7 +1586,7 @@ local function pm_getProjectileBaseDamage(weapon, charge)
     local maxD = rec.chopMaxDamage or rec.slashMaxDamage or rec.thrustMaxDamage or minD
     local dmg = minD + ((maxD - minD) * charge)
     if rec.type == Weapon.TYPE.MarksmanBow or rec.type == Weapon.TYPE.MarksmanCrossbow then
-        local ammo = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.Ammo)
+        local ammo = Actor.getEquipment(self, Actor.EQUIPMENT_SLOT.Ammunition)
         if ammo and ammo:isValid() and Weapon.objectIsInstance(ammo) then
             local aRec = Weapon.record(ammo)
             if aRec then
