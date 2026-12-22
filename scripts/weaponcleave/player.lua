@@ -1025,7 +1025,7 @@ local function pm_getCrosshairRay3D()
 end
 
 local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
-    if not types.NPC.objectIsInstance(actor) and not types.Creature.objectIsInstance(actor) then
+    if (not types.NPC.objectIsInstance(actor) and not types.Creature.objectIsInstance(actor)) or Actor.isDead(actor) then
         return nil
     end
     local actPos = actor.position
@@ -1832,7 +1832,7 @@ local function pm_getProjectileBaseDamage(weapon, charge)
 end
 
 local function pm_evalProjectileSegment3D(actor, segA, segB, projRadius)
-    if not types.NPC.objectIsInstance(actor) and not types.Creature.objectIsInstance(actor) then return nil end
+    if (not types.NPC.objectIsInstance(actor) and not types.Creature.objectIsInstance(actor)) or Actor.isDead(actor) then return nil end
     local ap = actor.position
     local hx, hy, height = 22.0, 22.0, 124.0
     if actor.getBoundingBox then
