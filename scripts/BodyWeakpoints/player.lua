@@ -119,7 +119,7 @@ local lastWeakpointRealTime = -999
 
 local function announceLoaded()
     ui.showMessage('BodyWeakpoints loaded.')
-    print('[BodyWeakpoints] Mod loaded successfully.')
+--     print('[BodyWeakpoints] Mod loaded successfully.')
 end
 
 local blindTex = nil
@@ -239,8 +239,8 @@ local function rollSlotArmorBlock(zone, slotAR)
     local blockChance = math.min(maxBlock, math.floor(slotAR * SLOT_AR_BLOCK_MULT))
     local roll = math.random(1, 100)
     if debugMode then
-        print(string.format('[BodyWeakpoints] %s AR=%.1f | Armor Block Roll: %d vs %d%%',
-            zone, slotAR, roll, blockChance))
+--         print(string.format('[BodyWeakpoints] %s AR=%.1f | Armor Block Roll: %d vs %d%%',
+--             zone, slotAR, roll, blockChance))
     end
     return roll <= blockChance
 end
@@ -307,8 +307,8 @@ local function pm_rollHeadConcussion(rawDamage)
 
     local roll = math.random(1, 100)
     if debugMode then
-        print(string.format('[BodyWeakpoints] Head concussion: dmg=%.1f heavy=%s block=%d mit=%.0f%% final=%d%% roll=%d',
-            dmg, tostring(isHeavyHeadshot), blockSkill, mitigation * 100, finalChance, roll))
+--         print(string.format('[BodyWeakpoints] Head concussion: dmg=%.1f heavy=%s block=%d mit=%.0f%% final=%d%% roll=%d',
+--             dmg, tostring(isHeavyHeadshot), blockSkill, mitigation * 100, finalChance, roll))
     end
     if roll <= finalChance then
         pm_headTraumaAccum = 0
@@ -328,7 +328,7 @@ local function rollProcSuccess(zone)
     end
     local roll = math.random(1, 100)
     if debugMode then
-        print(string.format('[BodyWeakpoints] Proc roll for %s: rolled %d vs %d%%', zone, roll, chance))
+--         print(string.format('[BodyWeakpoints] Proc roll for %s: rolled %d vs %d%%', zone, roll, chance))
     end
     return roll <= chance
 end
@@ -898,7 +898,7 @@ local function bw_reportDevIncoming(label, zone, fwdDot, pitch, pos)
         tostring(label), string.upper(tostring(zone or "?")), tonumber(fwdDot or 0), tonumber(pitch or 0), px, py, pz
     )
     ui.showMessage(msg)
-    print(msg)
+--     print(msg)
 end
 
 

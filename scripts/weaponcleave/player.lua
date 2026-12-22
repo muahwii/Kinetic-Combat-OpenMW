@@ -803,83 +803,6 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
     return hx + addHoriz, hy + addHoriz, hz + addHz
 end
 
-local function pm_getActorOBB(actor)
-    local ap = actor.position
-    local yaw = actor.rotation:getYaw()
-    local fwd = util.vector3(math.sin(yaw), math.cos(yaw), 0)
-    local right = util.vector3(math.cos(yaw), -math.sin(yaw), 0)
-    local s = math.max(0.1, actor.scale or 1.0)
-    local recId = string.lower(tostring(actor.recordId or ''))
-
-    local okB, bbox = pcall(function() return actor:getBoundingBox() end)
-    local hasValidBox = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0.5 and bbox.halfSize.x < 5000.0 and bbox.halfSize.z > 0.5 and bbox.halfSize.z < 5000.0)
-    local rawHx = hasValidBox and bbox.halfSize.x or (18.0 * s)
-    local rawHy = hasValidBox and bbox.halfSize.y or (18.0 * s)
-    local rawHz = hasValidBox and bbox.halfSize.z or (62.0 * s)
-    local ctr = (hasValidBox and bbox.center) or (ap + util.vector3(0, 0, rawHz))
-
-    if types.NPC.objectIsInstance(actor) then
-        local hx, hy, hz = pm_resolveExactEntityBounds(actor, rawHx, rawHy, rawHz)
-        hx, hy, hz = pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
-        local fullH = hz * 2.0
-        local botZ = ap.z
-        local topZ = ap.z + math.max(42.0, fullH)
-        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5)
-        return { center = bodyCtr, fwd = fwd, right = right, halfW = hx, halfL = hy, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
-    end
-
-    -- Creature archetypes anchored to true mesh center & facing spine
-    if string.find(recId, 'netch', 1, true) then
-        local halfW = math.min(48.0, math.max(28.0, rawHx * 0.34))
-        local botZ = ctr.z + (rawHz * 0.22)
-        local topZ = ctr.z + (rawHz * 0.96)
-        local bodyCtr = util.vector3(ctr.x, ctr.y, (botZ + topZ) * 0.5)
-        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfW, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
-    elseif string.find(recId, 'racer', 1, true) then
-        local halfW = 20.0 * s
-        local halfL = 34.0 * s
-        local botZ = ctr.z - (26.0 * s)
-        local topZ = ctr.z + (36.0 * s)
-        local bodyCtr = util.vector3(ctr.x, ctr.y, (botZ + topZ) * 0.5) + (fwd * (8.0 * s))
-        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfL, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
-    elseif string.find(recId, 'guar', 1, true) or string.find(recId, 'alit', 1, true) or string.find(recId, 'kagouti', 1, true) then
-        local isGuar = string.find(recId, 'guar', 1, true) ~= nil
-        local halfW = (isGuar and 24.0 or 22.0) * s
-        local halfL = (isGuar and 56.0 or 46.0) * s
-        local botZ = ap.z
-        local topZ = ap.z + ((isGuar and 86.0 or 76.0) * s)
-        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5) + (fwd * ((isGuar and 42.0 or 30.0) * s))
-        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfL, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
-    elseif string.find(recId, 'hound', 1, true) or string.find(recId, 'rat', 1, true) then
-        local isRat = string.find(recId, 'rat', 1, true) ~= nil
-        local halfW = (isRat and 12.0 or 18.0) * s
-        local halfL = (isRat and 24.0 or 38.0) * s
-        local botZ = ap.z
-        local topZ = ap.z + ((isRat and 24.0 or 48.0) * s)
-        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5) + (fwd * ((isRat and 8.0 or 16.0) * s))
-        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfL, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
-    elseif string.find(recId, 'spider', 1, true) or string.find(recId, 'crab', 1, true) or string.find(recId, 'scrib', 1, true) then
-        local isSpider = string.find(recId, 'spider', 1, true) ~= nil
-        local halfW = (isSpider and 22.0 or 17.0) * s
-        local halfL = (isSpider and 24.0 or 19.0) * s
-        local botZ = ap.z
-        local topZ = ap.z + ((isSpider and 40.0 or 24.0) * s)
-        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5)
-        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfL, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
-    elseif string.find(recId, 'atronach', 1, true) then
-        local halfW = 16.0 * s
-        local botZ = ap.z
-        local topZ = ap.z + (128.0 * s)
-        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5)
-        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfW, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
-    end
-
-    local hx, hy, hz = pm_resolveExactEntityBounds(actor, rawHx, rawHy, rawHz)
-    local botZ = ap.z
-    local topZ = ap.z + math.max(24.0, hz * 2.0)
-    local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5)
-    return { center = bodyCtr, fwd = fwd, right = right, halfW = hx, halfL = hy, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
-end
 
 local function pm_getActorCapsuleRig(actor)
     local ap = actor.position
@@ -1470,7 +1393,15 @@ local function pm_updateDevReticleScanner(now)
                 hx, hy, hz = pm_resolveExactEntityBounds(act, hx, hy, hz)
                 hx, hy, hz = pm_getEquipmentHitboxExpansion(act, hx, hy, hz)
                 local fullH = hz * 2.0
-                local obbScan = pm_getActorOBB(act)
+                local rigScan = pm_getActorCapsuleRig(act)
+                local rMinX, rMinY, rMinZ, rMaxX, rMaxY, rMaxZ, rMaxRad = 1e9, 1e9, 1e9, -1e9, -1e9, -1e9, 8.0
+                for _, cap in ipairs(rigScan) do
+                    if cap.r > rMaxRad then rMaxRad = cap.r end
+                    rMinX = math.min(rMinX, cap.p0.x - cap.r, cap.p1.x - cap.r); rMaxX = math.max(rMaxX, cap.p0.x + cap.r, cap.p1.x + cap.r)
+                    rMinY = math.min(rMinY, cap.p0.y - cap.r, cap.p1.y - cap.r); rMaxY = math.max(rMaxY, cap.p0.y + cap.r, cap.p1.y + cap.r)
+                    rMinZ = math.min(rMinZ, cap.p0.z - cap.r, cap.p1.z - cap.r); rMaxZ = math.max(rMaxZ, cap.p0.z + cap.r, cap.p1.z + cap.r)
+                end
+                local obbScan = { center = util.vector3((rMinX + rMaxX)*0.5, (rMinY + rMaxY)*0.5, (rMinZ + rMaxZ)*0.5), halfW = rMaxRad, halfL = rMaxRad, botZ = rMinZ, topZ = rMaxZ }
                 local sxT, syT, szT = obbScan.center.x - eyeOrigin.x, obbScan.center.y - eyeOrigin.y, obbScan.center.z - eyeOrigin.z
                 local proj = math.max(0.0, sxT * aimDir3D.x + syT * aimDir3D.y + szT * aimDir3D.z)
                 local pt = eyeOrigin + (aimDir3D * proj)
