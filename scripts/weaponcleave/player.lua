@@ -803,6 +803,84 @@ local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
     return hx + addHoriz, hy + addHoriz, hz + addHz
 end
 
+local function pm_getActorOBB(actor)
+    local ap = actor.position
+    local yaw = actor.rotation:getYaw()
+    local fwd = util.vector3(math.sin(yaw), math.cos(yaw), 0)
+    local right = util.vector3(math.cos(yaw), -math.sin(yaw), 0)
+    local s = math.max(0.1, actor.scale or 1.0)
+    local recId = string.lower(tostring(actor.recordId or ''))
+
+    local okB, bbox = pcall(function() return actor:getBoundingBox() end)
+    local hasValidBox = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0.5 and bbox.halfSize.x < 5000.0 and bbox.halfSize.z > 0.5 and bbox.halfSize.z < 5000.0)
+    local rawHx = hasValidBox and bbox.halfSize.x or (18.0 * s)
+    local rawHy = hasValidBox and bbox.halfSize.y or (18.0 * s)
+    local rawHz = hasValidBox and bbox.halfSize.z or (62.0 * s)
+    local ctr = (hasValidBox and bbox.center) or (ap + util.vector3(0, 0, rawHz))
+
+    if types.NPC.objectIsInstance(actor) then
+        local hx, hy, hz = pm_resolveExactEntityBounds(actor, rawHx, rawHy, rawHz)
+        hx, hy, hz = pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
+        local fullH = hz * 2.0
+        local botZ = ap.z
+        local topZ = ap.z + math.max(42.0, fullH)
+        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5)
+        return { center = bodyCtr, fwd = fwd, right = right, halfW = hx, halfL = hy, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
+    end
+
+    -- Creature archetypes anchored to true mesh center & facing spine
+    if string.find(recId, 'netch', 1, true) then
+        local halfW = math.min(48.0, math.max(28.0, rawHx * 0.34))
+        local botZ = ctr.z + (rawHz * 0.22)
+        local topZ = ctr.z + (rawHz * 0.96)
+        local bodyCtr = util.vector3(ctr.x, ctr.y, (botZ + topZ) * 0.5)
+        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfW, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
+    elseif string.find(recId, 'racer', 1, true) then
+        local halfW = 20.0 * s
+        local halfL = 34.0 * s
+        local botZ = ctr.z - (26.0 * s)
+        local topZ = ctr.z + (36.0 * s)
+        local bodyCtr = util.vector3(ctr.x, ctr.y, (botZ + topZ) * 0.5) + (fwd * (8.0 * s))
+        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfL, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
+    elseif string.find(recId, 'guar', 1, true) or string.find(recId, 'alit', 1, true) or string.find(recId, 'kagouti', 1, true) then
+        local isGuar = string.find(recId, 'guar', 1, true) ~= nil
+        local halfW = (isGuar and 24.0 or 22.0) * s
+        local halfL = (isGuar and 56.0 or 46.0) * s
+        local botZ = ap.z
+        local topZ = ap.z + ((isGuar and 86.0 or 76.0) * s)
+        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5) + (fwd * ((isGuar and 42.0 or 30.0) * s))
+        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfL, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
+    elseif string.find(recId, 'hound', 1, true) or string.find(recId, 'rat', 1, true) then
+        local isRat = string.find(recId, 'rat', 1, true) ~= nil
+        local halfW = (isRat and 12.0 or 18.0) * s
+        local halfL = (isRat and 24.0 or 38.0) * s
+        local botZ = ap.z
+        local topZ = ap.z + ((isRat and 24.0 or 48.0) * s)
+        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5) + (fwd * ((isRat and 8.0 or 16.0) * s))
+        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfL, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
+    elseif string.find(recId, 'spider', 1, true) or string.find(recId, 'crab', 1, true) or string.find(recId, 'scrib', 1, true) then
+        local isSpider = string.find(recId, 'spider', 1, true) ~= nil
+        local halfW = (isSpider and 22.0 or 17.0) * s
+        local halfL = (isSpider and 24.0 or 19.0) * s
+        local botZ = ap.z
+        local topZ = ap.z + ((isSpider and 40.0 or 24.0) * s)
+        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5)
+        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfL, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
+    elseif string.find(recId, 'atronach', 1, true) then
+        local halfW = 16.0 * s
+        local botZ = ap.z
+        local topZ = ap.z + (128.0 * s)
+        local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5)
+        return { center = bodyCtr, fwd = fwd, right = right, halfW = halfW, halfL = halfW, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
+    end
+
+    local hx, hy, hz = pm_resolveExactEntityBounds(actor, rawHx, rawHy, rawHz)
+    local botZ = ap.z
+    local topZ = ap.z + math.max(24.0, hz * 2.0)
+    local bodyCtr = util.vector3(ap.x, ap.y, (botZ + topZ) * 0.5)
+    return { center = bodyCtr, fwd = fwd, right = right, halfW = hx, halfL = hy, botZ = botZ, topZ = topZ, hz = (topZ - botZ) * 0.5 }
+end
+
 local function pm_getCrosshairRay3D()
     local origin = nil
     local dir = nil
@@ -868,9 +946,12 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
 
     local tFat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(actor)
     local isKnockedDown = (tFat ~= nil and (tFat.current or 1) <= 0)
-    local bodyRadius = isKnockedDown and math.max(38.0, math.min(58.0, math.max(hx, hy) * 1.15)) or math.min(36.0, math.max(hx, hy) * 0.48)
-    local capBotZ = actPos.z
-    local capTopZ = isKnockedDown and (actPos.z + 36.0) or (actPos.z + math.max(42.0, fullHeight))
+    local obb = pm_getActorOBB(actor)
+    actPos = obb.center
+    local obbSpan = math.max(obb.halfW, obb.halfL)
+    local bodyRadius = isKnockedDown and math.max(38.0, math.min(58.0, obbSpan * 1.15)) or math.min(48.0, obbSpan * 0.92)
+    local capBotZ = obb.botZ
+    local capTopZ = isKnockedDown and (obb.botZ + 36.0) or obb.topZ
 
     local worldUp = util.vector3(0, 0, 1)
     local right3D = aimDir3D:cross(worldUp)
@@ -1234,26 +1315,40 @@ end
 
 local function pm_drawTarget3DBoxAndZones(targetAct, bHx, bHy, bHz, announce)
     if not targetAct or not targetAct:isValid() then return end
-    local ap = targetAct.position
-    local fullH = bHz * 2.0
-    for _, sx in ipairs({ -bHx, bHx }) do
-        for _, sy in ipairs({ -bHy, bHy }) do
-            for _, sz in ipairs({ 0.0, fullH }) do
-                pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, ap.z + sz), 'shield_skim', false)
-            end
+    local obb = pm_getActorOBB(targetAct)
+    local ctr, fwd, right = obb.center, obb.fwd, obb.right
+    local hw, hl, botZ, topZ = obb.halfW, obb.halfL, obb.botZ, obb.topZ
+    local fullH = math.max(12.0, topZ - botZ)
+    local headZ = botZ + (fullH * 0.72)
+    local legsZ = botZ + (fullH * 0.35)
+    local glowPts = {}
+
+    -- 4 vertical enchantment edge pillars + perimeter rings
+    local corners = {
+        { -hw, -hl }, { hw, -hl }, { hw, hl }, { -hw, hl }
+    }
+    for _, c in ipairs(corners) do
+        local baseXY = util.vector3(ctr.x, ctr.y, 0) + (right * c[1]) + (fwd * c[2])
+        for step = 0, 4 do
+            local z = botZ + (fullH * (step / 4.0))
+            local zTag = (z >= headZ) and 'head' or ((z <= legsZ) and 'legs' or 'torso')
+            table.insert(glowPts, { pos = util.vector3(baseXY.x, baseXY.y, z), zone = zTag, scale = 0.38 })
         end
     end
-    local headZ = ap.z + (fullH * 0.68)
-    local legsZ = ap.z + (fullH * 0.45)
-    for _, sx in ipairs({ -bHx, bHx }) do
-        for _, sy in ipairs({ -bHy, bHy }) do
-            pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, headZ), 'shield_skim', false)
-            pm_sendKineticFX(util.vector3(ap.x + sx, ap.y + sy, legsZ), 'shield_skim', false)
-        end
+    -- Mid-edge perimeter glow points on top & head weakpoint crown ring
+    local midEdges = {
+        { 0, -hl }, { 0, hl }, { -hw, 0 }, { hw, 0 }
+    }
+    for _, m in ipairs(midEdges) do
+        local mXY = util.vector3(ctr.x, ctr.y, 0) + (right * m[1]) + (fwd * m[2])
+        table.insert(glowPts, { pos = util.vector3(mXY.x, mXY.y, headZ), zone = 'head', scale = 0.42 })
+        table.insert(glowPts, { pos = util.vector3(mXY.x, mXY.y, botZ),  zone = 'legs', scale = 0.34 })
     end
+    core.sendGlobalEvent('PM_DevEnchantGlow', { pts = glowPts })
+
     if announce then
-        local boxMsg = string.format("[DEV 3D BOX] %s | Half=(%.1f,%.1f,%.1f) | FullH=%.0f | HeadZ=%.0f | LegsZ=%.0f",
-            tostring(targetAct.recordId or "actor"), bHx, bHy, bHz, fullH, headZ, legsZ)
+        local boxMsg = string.format("[DEV 3D OBB] %s | W=%.1f L=%.1f H=%.0f | BotZ=%.0f TopZ=%.0f",
+            tostring(targetAct.recordId or "actor"), hw, hl, fullH, botZ, topZ)
         ui.showMessage(boxMsg)
         print(boxMsg)
     end

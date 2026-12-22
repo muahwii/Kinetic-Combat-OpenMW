@@ -85,6 +85,17 @@ local function spawnHitReactionSparks(pos, scale, fxType)
         pcall(world.vfx.spawn, 'meshes\\e\\magic_hit_dst.nif', pos, { scale = s * 0.55 })
 end
 
+local function onDevEnchantGlow(data)
+    if not data or not data.pts or not world.vfx or type(world.vfx.spawn) ~= 'function' then return end
+    for _, item in ipairs(data.pts) do
+        if item.pos then
+            local nif = (item.zone == 'head') and 'meshes\\e\\magic_hit_dst.nif'
+                or ((item.zone == 'legs') and 'meshes\\e\\magic_hit_mysticism.nif'
+                or 'meshes\\e\\magic_hit_alteration.nif')
+            pcall(world.vfx.spawn, nif, item.pos, { scale = item.scale or 0.42 })
+        end
+    end
+end
 local function onKineticFX(data)
     if not data or not data.pos then return end
     local pos, fxType = data.pos, data.fxType or 'plate'
@@ -176,6 +187,7 @@ return {
         WeaponCleave_ApplySwingDrag = onApplySwingDrag,
         PM_ApplyTraumaSpell = onApplyTraumaSpell,
         PM_KineticFX = onKineticFX,
+        PM_DevEnchantGlow = onDevEnchantGlow,
         PM_PushActor = onPushActor,
         PM_SetWeaponBurden = onSetWeaponBurden,
         BD_CatchProjectile = function(d) if d and d.player and d.player:isValid() and d.recordId then pcall(function() world.createObject(d.recordId, 1):moveInto(types.Actor.inventory(d.player)) end) end end,
