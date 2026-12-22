@@ -977,6 +977,32 @@ local function pm_getActorCapsuleRig(actor)
     }
 end
 
+local function pm_intersectRayCapsule(rayOrig, rayDir, maxDist, cap)
+    local u = rayDir
+    local v = cap.p1 - cap.p0
+    local w = rayOrig - cap.p0
+    local a = u:dot(u)
+    local b = u:dot(v)
+    local c = v:dot(v)
+    local d = u:dot(w)
+    local e = v:dot(w)
+    local denom = a * c - b * b
+    local sc, tc
+    if denom < 1e-6 then
+        sc = 0.0
+        tc = (b > c) and (d / b) or (e / c)
+    else
+        sc = (b * e - c * d) / denom
+        tc = (a * e - b * d) / denom
+    end
+    sc = math.max(0.0, math.min(maxDist, sc))
+    tc = math.max(0.0, math.min(1.0, tc))
+    local pRay = rayOrig + (u * sc)
+    local pSeg = cap.p0 + (v * tc)
+    local dist = (pRay - pSeg):length()
+    return dist, sc, pRay, pSeg
+end
+
 local function pm_getCrosshairRay3D()
     local origin = nil
     local dir = nil
@@ -1043,24 +1069,11 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local tFat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(actor)
     local isKnockedDown = (tFat ~= nil and (tFat.current or 1) <= 0)
     local rig = pm_getActorCapsuleRig(actor)
-    local minX, minY, minZ = 1e9, 1e9, 1e9
-    local maxX, maxY, maxZ = -1e9, -1e9, -1e9
-    local maxCapR = 8.0
-    for _, cap in ipairs(rig) do
-        if cap.r > maxCapR then maxCapR = cap.r end
-        minX = math.min(minX, cap.p0.x - cap.r, cap.p1.x - cap.r)
-        maxX = math.max(maxX, cap.p0.x + cap.r, cap.p1.x + cap.r)
-        minY = math.min(minY, cap.p0.y - cap.r, cap.p1.y - cap.r)
-        maxY = math.max(maxY, cap.p0.y + cap.r, cap.p1.y + cap.r)
-        minZ = math.min(minZ, cap.p0.z - cap.r, cap.p1.z - cap.r)
-        maxZ = math.max(maxZ, cap.p0.z + cap.r, cap.p1.z + cap.r)
+    if isKnockedDown then
+        rig = {
+            { zone = 'torso', p0 = actPos - util.vector3(22.0, 0, -14.0), p1 = actPos + util.vector3(22.0, 0, 14.0), r = 18.0 }
+        }
     end
-    local obb = { center = util.vector3((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5), halfW = maxCapR, halfL = maxCapR, botZ = minZ, topZ = maxZ }
-    actPos = obb.center
-    local obbSpan = math.max(obb.halfW, obb.halfL)
-    local bodyRadius = isKnockedDown and math.max(38.0, math.min(58.0, obbSpan * 1.15)) or math.min(48.0, obbSpan * 0.92)
-    local capBotZ = obb.botZ
-    local capTopZ = isKnockedDown and (obb.botZ + 36.0) or obb.topZ
 
     local worldUp = util.vector3(0, 0, 1)
     local right3D = aimDir3D:cross(worldUp)
@@ -1080,29 +1093,20 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
         or ((atkType == 'chop') and { -0.18, -0.09, 0.0, 0.09, 0.18 }
         or { -0.28, -0.14, 0.0, 0.14, 0.28 })
 
-    local toActorX = actPos.x - eyeOrigin.x
-    local toActorY = actPos.y - eyeOrigin.y
-    local toActorZ = (actPos.z + math.max(18.0, hz)) - eyeOrigin.z
-
-    local zPad = (atkType == 'chop') and 8.0 or ((atkType == 'thrust') and 3.0 or 5.0)
-    local bladePlaneRadius = isCleaveTarget and (bodyRadius + 14.0)
-        or ((atkType == 'thrust') and (bodyRadius + 2.0)
-        or ((atkType == 'chop') and (bodyRadius + 5.0)
-        or (bodyRadius + 10.0)))
+    local rayPad = isCleaveTarget and 7.0
+        or ((atkType == 'thrust') and 1.5
+        or ((atkType == 'chop') and 3.5
+        or 5.0))
 
     local bestPerp, bestExactHit, bestClampedZ = 99999, nil, nil
     for _, ang in ipairs(fanAngles) do
         local rayDir = (aimDir3D * math.cos(ang) + sweepAxis * math.sin(ang)):normalize()
-        local projAlong = math.max(0.0, math.min(maxRayReach + bodyRadius, toActorX * rayDir.x + toActorY * rayDir.y + toActorZ * rayDir.z))
-        local bladePt = eyeOrigin + (rayDir * projAlong)
-        if bladePt.z >= (capBotZ - zPad) and bladePt.z <= (capTopZ + zPad) then
-            local cZ = math.max(capBotZ, math.min(capTopZ, bladePt.z))
-            local dX, dY, dZ = bladePt.x - actPos.x, bladePt.y - actPos.y, bladePt.z - cZ
-            local pDist = math.sqrt((dX * dX) + (dY * dY) + (dZ * dZ))
-            if pDist <= bladePlaneRadius and pDist < bestPerp then
+        for _, cap in ipairs(rig) do
+            local pDist, sc, pRay, pSeg = pm_intersectRayCapsule(eyeOrigin, rayDir, maxRayReach, cap)
+            if pDist <= (cap.r + rayPad) and pDist < bestPerp then
                 bestPerp = pDist
-                bestClampedZ = cZ
-                bestExactHit = util.vector3(bladePt.x, bladePt.y, cZ)
+                bestClampedZ = pSeg.z
+                bestExactHit = pRay
             end
         end
     end
