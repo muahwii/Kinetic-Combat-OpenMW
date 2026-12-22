@@ -697,7 +697,11 @@ local function pm_resolveExactEntityBounds(actor, fallbackHx, fallbackHy, fallba
         if cProf and cProf.hx and cProf.hy and cProf.hz then
             return math.max(5.0, cProf.hx * s), math.max(5.0, cProf.hy * s), math.max(8.0, cProf.hz * s)
         end
-        return fallbackHx * 0.78, fallbackHy * 0.78, fallbackHz
+        local isNetch = string.find(recId, 'netch', 1, true) ~= nil
+        local isLowWide = (string.find(recId, 'spider', 1, true) ~= nil) or (string.find(recId, 'crab', 1, true) ~= nil) or (string.find(recId, 'scrib', 1, true) ~= nil) or (string.find(recId, 'guar', 1, true) ~= nil) or (string.find(recId, 'alit', 1, true) ~= nil) or (string.find(recId, 'kagouti', 1, true) ~= nil)
+        if isNetch then return fallbackHx * 0.44, fallbackHy * 0.44, fallbackHz * 0.88 end
+        if isLowWide then return fallbackHx * 0.56, fallbackHy * 0.56, fallbackHz * 0.85 end
+        return fallbackHx * 0.72, fallbackHy * 0.72, fallbackHz
     end
     return fallbackHx, fallbackHy, fallbackHz
 end
@@ -1273,6 +1277,7 @@ local function pm_updateDevReticleScanner(now)
                 local hx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
                 local hy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
                 local hz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
+                hx, hy, hz = pm_resolveExactEntityBounds(act, hx, hy, hz)
                 hx, hy, hz = pm_getEquipmentHitboxExpansion(act, hx, hy, hz)
                 local fullH = hz * 2.0
                 local proj = math.max(0.0, tx * aimDir3D.x + ty * aimDir3D.y + ((ap.z + hz) - eyeOrigin.z) * aimDir3D.z)
@@ -1330,6 +1335,7 @@ local function pm_reportDevHit(kind, targetActor, hitPos, segName, distVal, dmgV
         local bhx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
         local bhy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
         local bhz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
+        bhx, bhy, bhz = pm_resolveExactEntityBounds(targetActor, bhx, bhy, bhz)
         bhx, bhy, bhz = pm_getEquipmentHitboxExpansion(targetActor, bhx, bhy, bhz)
         local fullH = bhz * 2.0
         local zRatio = math.max(0.0, math.min(1.0, (hitPos.z - ap.z) / math.max(1.0, fullH)))
