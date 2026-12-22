@@ -1645,7 +1645,7 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
         -- 3. Momentum Chain & 1H Sidestep Slip-Counter bonuses
         local momMult = 1.0
         if getBeta('enableMomentumPoise', true) and not isHandleHit then
-            momMult = 1.0 + (pm_momentumStacks * (getBeta('momentumDmgPct', 4.5) * 0.01))
+            momMult = 1.0 + (pm_momentumStacks * (getBeta('momentumDmgPct', 1.5) * 0.01))
             if isFirstTargetOfSwing then
                 pm_momentumStacks = math.min(4, pm_momentumStacks + 1)
             end
@@ -1699,7 +1699,8 @@ local function pm_processSwingHits(hits, currYaw, prevYaw)
                 fatigueBonus = math.floor(fatigueBonus * 0.75)
             end
         end
-        local dmg = math.floor(activeSwing.currentDamage * sweetMult * momMult * slipMult * plungeMult * rhythmMult * torqueMult * grazeMult)
+        local combinedMult = math.min(1.20, sweetMult * momMult * slipMult * plungeMult * rhythmMult * torqueMult * grazeMult)
+        local dmg = math.floor(activeSwing.currentDamage * combinedMult)
         if dmg < MIN_DAMAGE then
             finishSwing()
             return
