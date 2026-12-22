@@ -299,6 +299,7 @@ local function clearHeadDebuff()
 end
 
 local pm_droppedWeapon = nil
+local pm_wasDisarmed = false
 local pm_disarmRecoverTimer = 0
 local pm_redrawWeaponTimer = 0
 local pm_lastBackupCheck = -10
@@ -751,7 +752,8 @@ return {
             end
             if pm_disarmRecoverTimer > 0 then pm_disarmRecoverTimer = math.max(0, pm_disarmRecoverTimer - dt) end
             local curRight = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
-            if not curRight then
+            if curRight then pm_wasDisarmed = false end
+            if pm_wasDisarmed and not curRight then
                 if pm_droppedWeapon and pm_droppedWeapon:isValid() and pm_droppedWeapon.cell == self.cell and pm_disarmRecoverTimer <= 0 then
                     local wVec = pm_droppedWeapon.position - self.position
                     local wDist = wVec:length()
@@ -795,7 +797,7 @@ return {
             }
         end,
         onLoad = function(data)
-            pm_droppedWeapon = nil; pm_disarmRecoverTimer = 0
+            pm_droppedWeapon = nil; pm_disarmRecoverTimer = 0; pm_wasDisarmed = false
             if not data then return end
             if data.zoneDents then pm_zoneDents = data.zoneDents end
             if data.traumaTimers then pm_traumaTimers = data.traumaTimers end
@@ -807,7 +809,8 @@ return {
         BodyWeakpoints_DisarmedWeaponInfo = function(data)
             if data and data.weapon and data.weapon:isValid() then
                 pm_droppedWeapon = data.weapon
-                pm_disarmRecoverTimer = 0
+                pm_disarmRecoverTimer = 1.2
+                pm_wasDisarmed = true
             end
         end,
         PM_AllyShock = function(data) if not types.Actor.isDead(self) and math.random() <= 0.65 then pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 1.05) end end,

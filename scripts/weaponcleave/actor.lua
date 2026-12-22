@@ -657,7 +657,8 @@ local function onTakeCleaveHit(data)
 
     local maxHp = math.max(1, (health and health.base) or 1)
     local hpRatio = (health and health.current or 0) / maxHp
-    local allowAggroLock = (data.isFirstTarget ~= false) and (hpRatio > 0.20)
+    local fightStat = (types.NPC.objectIsInstance(self) and types.NPC.stats and types.NPC.stats.ai and types.NPC.stats.ai.fight(self).modified) or 80
+    local allowAggroLock = (data.isFirstTarget ~= false) and (hpRatio > 0.20) and (fightStat >= 70)
     if allowAggroLock and not Actor.isDead(self) and data.attacker and data.attacker:isValid() then
         pcall(function()
             local aiIface = require('openmw.interfaces').AI
