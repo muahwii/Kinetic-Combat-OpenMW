@@ -831,7 +831,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
 
     local tFat = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(actor)
     local isKnockedDown = (tFat ~= nil and (tFat.current or 1) <= 0)
-    local bodyRadius = isKnockedDown and math.max(38.0, math.min(58.0, math.max(hx, hy) * 1.15)) or math.min(54.0, math.max(hx, hy) * 0.65)
+    local bodyRadius = isKnockedDown and math.max(38.0, math.min(58.0, math.max(hx, hy) * 1.15)) or math.min(36.0, math.max(hx, hy) * 0.48)
     local capBotZ = actPos.z
     local capTopZ = isKnockedDown and (actPos.z + 36.0) or (actPos.z + math.max(42.0, fullHeight))
 
@@ -1637,6 +1637,7 @@ local function pm_evalProjectileSegment3D(actor, segA, segB, projRadius)
 end
 
 local function pm_updateProjectileHitbox(weapon, now)
+    do activeProjectile = nil; wasProjHeld = false; return end
     local rec = (weapon and weapon:isValid() and Weapon.objectIsInstance(weapon)) and Weapon.record(weapon) or nil
     local genP = (weapon and weapon:isValid()) and pm_getCustomHitbox(weapon) or nil
     local baseP = rec and PROJECTILE_HITBOX_PROFILES[rec.type] or nil
@@ -1722,6 +1723,7 @@ local function pm_updateProjectileHitbox(weapon, now)
             isProjectile = true,
             hitPos = bestImpact,
         })
+        pm_reportDevHit('PROJECTILE', bestActor, bestImpact, 'ARROW', bestDist, finalDmg, 'ranged')
         return
     end
 
@@ -1993,6 +1995,11 @@ return {
     },
     eventHandlers = {
         WeaponCleave_Trigger = onCleaveTrigger,
+        PM_DevProjectileHit = function(d)
+            if d and d.target and d.target:isValid() then
+                pm_reportDevHit('PROJECTILE', d.target, d.hitPos, d.zone or 'ARROW', d.dist or 0, d.dmg or 0, 'ranged')
+            end
+        end,
         WeaponCleave_ShieldBlocked = onShieldBlocked,
         WeaponCleave_ReceiveDrag = function(data)
             local slow = (data and data.slowAmount) or 12

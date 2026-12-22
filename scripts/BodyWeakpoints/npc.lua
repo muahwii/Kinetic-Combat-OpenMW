@@ -531,6 +531,12 @@ local function onHit(attack)
             attack.damage.health = attack.damage.health * HEAD_DMG_MULT
             if canTriggerWeakpointProc() and math.random(1, 100) <= (PROC_CHANCE.head or 35) then
                 recordWeakpointProc()
+    if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Ranged and attack.attacker and types.Player.objectIsInstance(attack.attacker) then
+        local pHp = attack.hitPos or (self.position + util.vector3(0, 0, 80))
+        local pDist = (self.position - attack.attacker.position):length()
+        local pDmg = (attack.damage and attack.damage.health) or 0
+        attack.attacker:sendEvent('PM_DevProjectileHit', { target = self.object, hitPos = pHp, zone = string.upper(tostring(subZone or zone or 'TORSO')), dist = pDist, dmg = pDmg })
+    end
                 applyHeadDebuff(HEAD_DEBUFF_DURATION)
                 notifyPlayer(attack, 'Spell Headshot - Enemy Dazed (2s)!')
             else
@@ -694,6 +700,12 @@ local function onHit(attack)
     end
 
     recordWeakpointProc()
+    if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Ranged and attack.attacker and types.Player.objectIsInstance(attack.attacker) then
+        local pHp = attack.hitPos or (self.position + util.vector3(0, 0, 80))
+        local pDist = (self.position - attack.attacker.position):length()
+        local pDmg = (attack.damage and attack.damage.health) or 0
+        attack.attacker:sendEvent('PM_DevProjectileHit', { target = self.object, hitPos = pHp, zone = string.upper(tostring(subZone or zone or 'TORSO')), dist = pDist, dmg = pDmg })
+    end
 
     if zone == 'arm' then
         local fatArm = types.Actor.stats.dynamic.fatigue(self)
