@@ -418,6 +418,14 @@ Combat.addOnHitHandler(function(attack)
     if not attack.attacker or not attack.attacker:isValid() then return end
     local isPlayerAttacker = types.Player.objectIsInstance(attack.attacker)
     local isNpcAttacker = types.NPC.objectIsInstance(attack.attacker)
+    if isPlayerAttacker and not isProcessingCleave and attack.weapon and attack.weapon:isValid() and Weapon.objectIsInstance(attack.weapon) then
+        local wtChk = Weapon.record(attack.weapon).type
+        if wtChk ~= Weapon.TYPE.MarksmanBow and wtChk ~= Weapon.TYPE.MarksmanCrossbow and wtChk ~= Weapon.TYPE.MarksmanThrown then
+            attack.successful = false
+            if attack.damage then attack.damage.health = 0; attack.damage.fatigue = 0 end
+            return
+        end
+    end
     if not isPlayerAttacker and not isNpcAttacker then return end
     if attack.sourceType == Combat.ATTACK_SOURCE_TYPES.Magic
        or attack.sourceType == Combat.ATTACK_SOURCE_TYPES.Ranged then
