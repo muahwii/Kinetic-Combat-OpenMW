@@ -337,16 +337,39 @@ local function tryDisarm()
     return true
 end
 
+local okGenNpc, PM_GEN_NPC_BOXES = pcall(require, 'scripts.weaponcleave.creature_hitboxes_generated')
+local pm_npcGenCreatures = (okGenNpc and type(PM_GEN_NPC_BOXES) == 'table' and PM_GEN_NPC_BOXES.creatures) or {}
+local pm_npcGenRaces     = (okGenNpc and type(PM_GEN_NPC_BOXES) == 'table' and PM_GEN_NPC_BOXES.races) or {}
+local pm_npcGenNpcs      = (okGenNpc and type(PM_GEN_NPC_BOXES) == 'table' and PM_GEN_NPC_BOXES.npcs) or {}
 local function pm_getNpcCompactBounds(actor)
-    local bbox = actor:getBoundingBox()
     local s = math.max(0.1, actor.scale or 1)
-    if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
-        local hx = math.max(4.0, bbox.halfSize.x)
-        local hy = math.max(4.0, bbox.halfSize.y)
-        local hz = math.max(6.0, bbox.halfSize.z)
-        return hx, hy, hz * 2.0
+    local recId = string.lower(tostring(actor.recordId or ''))
+    if types.NPC.objectIsInstance(actor) then
+        local nProf = pm_npcGenNpcs[recId]
+        if nProf and nProf.hx and nProf.hy and nProf.hz then
+            return math.max(4.0, nProf.hx * s), math.max(4.0, nProf.hy * s), math.max(8.0, nProf.hz * 2.0 * s)
+        end
+        local nRec = types.NPC.record(actor)
+        local rId = nRec and string.lower(tostring(nRec.race or '')) or ''
+        local rProf = pm_npcGenRaces[rId]
+        if rProf then
+            local isFem = (nRec and nRec.isMale == false)
+            local rhx = isFem and rProf.fHx or rProf.mHx
+            local rhy = isFem and rProf.fHy or rProf.mHy
+            local rhz = isFem and rProf.fHz or rProf.mHz
+            if rhx and rhy and rhz then return rhx * s, rhy * s, rhz * 2.0 * s end
+        end
+    elseif types.Creature.objectIsInstance(actor) then
+        local cProf = pm_npcGenCreatures[recId]
+        if cProf and cProf.hx and cProf.hy and cProf.hz then
+            return math.max(4.0, cProf.hx * s), math.max(4.0, cProf.hy * s), math.max(8.0, cProf.hz * 2.0 * s)
+        end
     end
-    return 18.0 * s, 18.0 * s, 124.0 * s
+    local bbox = actor:getBoundingBox()
+    if bbox and bbox.halfSize and bbox.halfSize.z > 0 then
+        return math.max(4.0, bbox.halfSize.x * 0.80), math.max(4.0, bbox.halfSize.y * 0.80), math.max(6.0, bbox.halfSize.z) * 2.0
+    end
+    return 14.4 * s, 14.4 * s, 124.0 * s
 end
 
 local function pm_intersectRayAABB(origin, dir, bMin, bMax)

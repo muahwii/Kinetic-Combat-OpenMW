@@ -669,6 +669,38 @@ local function pm_isSolidObstacle(hitObj)
     return false
 end
 
+local okGenCrea, PM_GEN_CREA_BOXES = pcall(require, 'scripts.weaponcleave.creature_hitboxes_generated')
+local pm_genCreatures = (okGenCrea and type(PM_GEN_CREA_BOXES) == 'table' and PM_GEN_CREA_BOXES.creatures) or {}
+local pm_genRaces     = (okGenCrea and type(PM_GEN_CREA_BOXES) == 'table' and PM_GEN_CREA_BOXES.races) or {}
+local pm_genNpcs      = (okGenCrea and type(PM_GEN_CREA_BOXES) == 'table' and PM_GEN_CREA_BOXES.npcs) or {}
+local function pm_resolveExactEntityBounds(actor, fallbackHx, fallbackHy, fallbackHz)
+    local s = math.max(0.1, actor.scale or 1.0)
+    local recId = string.lower(tostring(actor.recordId or ''))
+    if types.NPC.objectIsInstance(actor) then
+        local nProf = pm_genNpcs[recId]
+        if nProf and nProf.hx and nProf.hy and nProf.hz then
+            return math.max(5.0, nProf.hx * s), math.max(5.0, nProf.hy * s), math.max(8.0, nProf.hz * s)
+        end
+        local nRec = types.NPC.record(actor)
+        local rId = nRec and string.lower(tostring(nRec.race or '')) or ''
+        local rProf = pm_genRaces[rId]
+        if rProf then
+            local isFem = (nRec and nRec.isMale == false)
+            local rhx = isFem and rProf.fHx or rProf.mHx
+            local rhy = isFem and rProf.fHy or rProf.mHy
+            local rhz = isFem and rProf.fHz or rProf.mHz
+            if rhx and rhy and rhz then return rhx * s, rhy * s, rhz * s end
+        end
+        return fallbackHx * 0.80, fallbackHy * 0.80, fallbackHz
+    elseif types.Creature.objectIsInstance(actor) then
+        local cProf = pm_genCreatures[recId]
+        if cProf and cProf.hx and cProf.hy and cProf.hz then
+            return math.max(5.0, cProf.hx * s), math.max(5.0, cProf.hy * s), math.max(8.0, cProf.hz * s)
+        end
+        return fallbackHx * 0.78, fallbackHy * 0.78, fallbackHz
+    end
+    return fallbackHx, fallbackHy, fallbackHz
+end
 local pm_equipBoxCache = {}
 local function pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
     if not actor or not actor:isValid() then
@@ -817,6 +849,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
         hx = (okB and bbox and bbox.halfSize and bbox.halfSize.x > 0) and bbox.halfSize.x or (18.0 * s)
         hy = (okB and bbox and bbox.halfSize and bbox.halfSize.y > 0) and bbox.halfSize.y or (18.0 * s)
         hz = (okB and bbox and bbox.halfSize and bbox.halfSize.z > 0) and bbox.halfSize.z or (62.0 * s)
+        hx, hy, hz = pm_resolveExactEntityBounds(actor, hx, hy, hz)
         hx, hy, hz = pm_getEquipmentHitboxExpansion(actor, hx, hy, hz)
         if activeSwing then
             activeSwing.bboxCache = activeSwing.bboxCache or {}
