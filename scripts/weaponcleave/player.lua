@@ -1007,7 +1007,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local sideIn = (self.controls and self.controls.sideMovement) or 0
     local camRoll = (camera and camera.getRoll and camera.getRoll()) or 0
     local tiltAngle = (atkType == 'chop') and 1.5708
-        or ((atkType == 'thrust') and 0.0
+        or ((atkType == 'thrust') and 2.5
         or (camRoll + (sideIn * 0.66)))
 
     local sweepAxis = (right3D * math.cos(tiltAngle) + up3D * math.sin(tiltAngle)):normalize()
@@ -1016,7 +1016,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
         or { -0.28, -0.14, 0.0, 0.14, 0.28 })
 
     local rayPad = isCleaveTarget and 7.0
-        or ((atkType == 'thrust') and 0.0
+        or ((atkType == 'thrust') and 2.5
         or ((atkType == 'chop') and 3.5
         or 5.0))
 
@@ -1039,6 +1039,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local clampedHitZ = bestClampedZ
     local exactHitPos = bestExactHit
     local dist3D = math.sqrt((dx * dx) + (dy * dy) + ((clampedHitZ - (myPos.z + 114.0)) * (clampedHitZ - (myPos.z + 114.0))))
+    local bodyRadius = math.min(54.0, math.max(hx, hy) * 0.65)
     local surfaceDist = math.max(1.0, dist3D - bodyRadius)
     if surfaceDist > maxRange then return nil end
 
