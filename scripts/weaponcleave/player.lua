@@ -993,7 +993,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     local rig = pm_getActorCapsuleRig(actor)
     if isKnockedDown then
         rig = {
-            { zone = 'torso', p0 = actPos - util.vector3(22.0, 0, -14.0), p1 = actPos + util.vector3(22.0, 0, 14.0), r = 18.0 }
+            { zone = 'torso', p0 = actPos + util.vector3(-34.0, -34.0, 14.0), p1 = actPos + util.vector3(34.0, 34.0, 14.0), r = 34.0 }, { zone = 'torso', p0 = actPos + util.vector3(-34.0, 34.0, 14.0), p1 = actPos + util.vector3(34.0, -34.0, 14.0), r = 34.0 }
         }
     end
 
@@ -1038,7 +1038,9 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
     end
     local clampedHitZ = bestClampedZ
     local exactHitPos = bestExactHit
-    local dist3D = math.sqrt((dx * dx) + (dy * dy) + ((clampedHitZ - (myPos.z + 114.0)) * (clampedHitZ - (myPos.z + 114.0))))
+    local dzReach = (clampedHitZ - (myPos.z + 114.0)) * (isKnockedDown and 0.35 or 1.0)
+    local dist3D = math.sqrt((dx * dx) + (dy * dy) + (dzReach * dzReach))
+    local bodyRadius = math.max(hx or 18.0, hy or 18.0)
     local surfaceDist = math.max(1.0, dist3D - bodyRadius)
     if surfaceDist > maxRange then return nil end
 
@@ -2054,7 +2056,7 @@ local function onUpdate(dt)
     local coneCos = (genSwing and genSwing.coneCos) or getSetting('bladeArcCos', 0.88)
     local currYaw = self.rotation:getYaw()
     local currPitch = (camera and camera.getPitch and camera.getPitch()) or self.rotation:getPitch()
-    if math.abs(currPitch or 0) >= 0.36 then
+    if (currPitch or 0) <= -0.45 then
         coneCos = math.max(coneCos, 0.95)
     end
     local prevYaw = activeSwing.prevYaw or currYaw
@@ -2074,6 +2076,27 @@ local function onUpdate(dt)
                and not Actor.isDead(actor) and not pm_isProtectedAllyInCombat(actor) then
 
             local dist, dx, dy = pm_evalActor3DHitbox(actor, myPos, activeSwing.maxRange, currPitch)
+            if (not dist) and (activeSwing.hasFirstTarget or #hits > 0) and (activeSwing.attackType ~= 'thrust') and not pm_isDaggerWeaponPlayer(activeSwing.weapon) then
+                local cdx = ap.x - myPos.x
+                local cdy = ap.y - myPos.y
+                local cDist = math.sqrt(cdx * cdx + cdy * cdy)
+                local cReach = activeSwing.maxRange + 26.0
+                if cDist > 1.0 and cDist <= cReach and math.abs(ap.z - myPos.z) <= 135.0 then
+                    local cYaw = math.atan2(cdx, cdy)
+                    local relC = math.abs(normalizeAngle(cYaw - currYaw))
+                    local maxCleaveArc = isTwoHandedMeleeWeapon(activeSwing.weapon) and 0.56 or 0.40
+                    if relC <= maxCleaveArc then
+                        local eyePos = myPos + util.vector3(0, 0, 105.0)
+                        local tgtPos = ap + util.vector3(0, 0, 75.0)
+                        local okLos, rayRes = pcall(nearby.castRay, eyePos, tgtPos, { collisionType = nearby.COLLISION_TYPE.World })
+                        if not (okLos and rayRes and rayRes.hit) then
+                            dist = math.max(18.0, cDist - 18.0)
+                            dx = cdx
+                            dy = cdy
+                        end
+                    end
+                end
+            end
             if dist then
                 local targetYaw = math.atan2(dx, dy)
                 local arcOk = false
@@ -2082,7 +2105,7 @@ local function onUpdate(dt)
                 else
                     local hasDragged = ((activeSwing.totalYawDrag or 0.0) >= 0.08) and (math.abs(stepYawDelta) >= 0.012)
                     local relBlade = normalizeAngle(targetYaw - currYaw)
-                    arcOk = hasDragged and (math.abs(relBlade) <= 0.16)
+                    local maxSecArc = isTwoHandedMeleeWeapon(activeSwing.weapon) and 0.56 or 0.40; arcOk = (activeSwing.attackType ~= 'thrust' and not pm_isDaggerWeaponPlayer(activeSwing.weapon) and math.abs(relBlade) <= maxSecArc) or (hasDragged and math.abs(relBlade) <= 0.35)
                 end
                 if arcOk then
                     table.insert(hits, {

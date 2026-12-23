@@ -614,7 +614,9 @@ local function onTakeCleaveHit(data)
     local currentHp = health and health.current or 0
     if currentHp <= 0 then return end
 
-    local enforceNonLethal = (data.nonLethal ~= false) and (not data.isFirstTarget)
+    local tFatChk = Actor.stats and Actor.stats.dynamic and Actor.stats.dynamic.fatigue(self)
+    local isGrounded = (currentHp <= 1.5) or (tFatChk ~= nil and (tFatChk.current or 1) <= 0)
+    local enforceNonLethal = (data.nonLethal ~= false) and (not data.isFirstTarget) and (not isGrounded)
     local appliedDmg = data.damage or 0
 
     if enforceNonLethal then
@@ -667,6 +669,35 @@ local function onTakeCleaveHit(data)
 
     if enforceNonLethal and health.current < 1 and health.current > 0 then
         health.current = 1
+    end
+
+    if finalDmg > 0 then
+        local impactPos = data.hitPos or (self.position + util.vector3(0, 0, 88))
+        pcall(animation.playBlended, self, 'hit1', { loops = 0, priority = animation.PRIORITY.Hit })
+        if core.contentFiles and core.contentFiles.has('Impact Effects.omwscripts') then
+            local rec = self.type and self.type.record and self.type.record(self) or nil
+            local mdl = string.lower(tostring((rec and rec.model) or ''))
+            local mat = 'Dmg'
+            if string.find(mdl, 'skeleton', 1, true) or string.find(mdl, 'lich', 1, true) or string.find(mdl, 'bonelord', 1, true) then
+                mat = 'DmgSkeleton'
+            elseif string.find(mdl, 'centurion', 1, true) or string.find(mdl, 'dwrv', 1, true) or string.find(mdl, 'dwemer', 1, true) then
+                mat = 'DmgDwemer'
+            elseif string.find(mdl, 'atronach_frost', 1, true) then
+                mat = 'DmgFrost'
+            elseif string.find(mdl, 'atronach_fire', 1, true) or string.find(mdl, 'atronach_flame', 1, true) then
+                mat = 'DmgFire'
+            elseif string.find(mdl, 'dremora', 1, true) or string.find(mdl, 'ghost', 1, true) or string.find(mdl, 'wraith', 1, true) then
+                mat = 'DmgGhost'
+            end
+            core.sendGlobalEvent('impactSpawnEffect', { hitPos = impactPos, material = mat, target = self })
+            local sfx = (mat == 'DmgSkeleton') and 'Sound/Fx/impact/DmgSkeleton1.wav'
+                or ((mat == 'DmgDwemer') and 'Sound/Fx/impact/DmgDwemer1.wav'
+                or 'Sound/Fx/impact/Dmg1.wav')
+            core.sendGlobalEvent('impactSound', { sound = sfx, object = self, options = { volume = 0.75, pitch = 0.94 + math.random() * 0.12 } })
+        else
+            pcall(core.sound.playSound3d, 'Health Damage', self)
+            pm_fx(impactPos, 'blood', false)
+        end
     end
 
     local maxHp = math.max(1, (health and health.base) or 1)
