@@ -655,7 +655,7 @@ local function onTakeCleaveHit(data)
     if enforceNonLethal then
         finalDmg = math.min(finalDmg, math.max(0, math.floor(currentHp - 1)))
     end
-    if health.current >= currentHp and finalDmg > 0 then
+    if (currentHp - health.current) < 1.0 and finalDmg > 0 then
         health.current = math.max(0, currentHp - finalDmg)
     end
     if finalFat > 0 then
