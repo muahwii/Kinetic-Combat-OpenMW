@@ -633,9 +633,6 @@ local function onTakeCleaveHit(data)
     isProcessingCleave = true
     pendingCleaveArmorPen = data.armorPen or 0.0
     pendingCleaveFatigue = data.fatigueDamage or 0
-    isProcessingCleave = true
-    pendingCleaveArmorPen = data.armorPen or 0.0
-    pendingCleaveFatigue = data.fatigueDamage or 0
     local atkPayload = {
         attacker = data.attacker,
         weapon = safeWeapon,

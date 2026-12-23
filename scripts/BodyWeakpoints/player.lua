@@ -1127,7 +1127,7 @@ local function onHit(attack)
         end
         if mZone == 'head' then
             headLockoutSwings = math.max(0, math.floor(getOpt(secDebuffs, 'headSwingLockout', 2) + 0.5))
-            local rawHeadMultP = getOpt(secDebuffs, 'headDmgMult', 1.15)
+            local rawHeadMultP = getOpt(secDebuffs, 'headDmgMult', 1.75)
             attack.damage.health = attack.damage.health * rawHeadMultP
         end
         if pm_isNPCOrCreature(attack.attacker) then
@@ -1158,10 +1158,10 @@ local function onHit(attack)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + ARM_FATIGUE_BONUS
     elseif zone == 'head' then
         headLockoutSwings = math.max(0, math.floor(getOpt(secDebuffs, 'headSwingLockout', 2) + 0.5))
-        local rawHeadMultP = getOpt(secDebuffs, 'headDmgMult', 1.15); local helmRedP = math.min(0.60, (slotAR or 0) * 0.0075); attack.damage.health = attack.damage.health * (1.0 + ((rawHeadMultP - 1.0) * (1.0 - helmRedP)))
+        local rawHeadMultP = getOpt(secDebuffs, 'headDmgMult', 1.75); local helmRedP = math.min(0.60, (slotAR or 0) * 0.0075); attack.damage.health = attack.damage.health * (1.0 + ((rawHeadMultP - 1.0) * (1.0 - helmRedP)))
         attack.damage.fatigue = (attack.damage.fatigue or 0) + HEAD_FATIGUE_BONUS
     elseif zone == 'legs' then
-        attack.damage.health = attack.damage.health * getOpt(secDebuffs, 'legDmgMult', 0.85)
+        attack.damage.health = attack.damage.health * getOpt(secDebuffs, 'legDmgMult', 1.0)
         attack.damage.fatigue = (attack.damage.fatigue or 0) + LEGS_FATIGUE_BONUS
     end
 

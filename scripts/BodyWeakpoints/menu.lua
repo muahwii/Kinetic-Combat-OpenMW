@@ -18,7 +18,7 @@ I.Settings.registerGroup({
         { key = 'masterModEnabled', renderer = 'checkbox', name = 'Enable Precision & Momentum (Master Switch)', description = 'Master toggle to enable or disable the entire mod mid-session without uninstalling.', default = true },
         { key = 'combatPreset', renderer = 'select', name = 'Combat Feel Preset', description = 'One-click tuning profile across damage, armor mitigation, proc rates, and kinetic mechanics.', default = 'standard', argument = { l10n = 'PrecisionAndMomentum', items = { 'standard', 'brutal', 'tactical', 'arcade' } } },
         { key = 'enabled', renderer = 'checkbox', name = 'Enable 3D Hitboxes & Weakpoints', description = 'Enables deterministic 3D ray-to-mesh surface hit-zone resolution for head, torso, arms, and legs.', default = true },
-        { key = 'showMessages', renderer = 'checkbox', name = 'Show Combat Messages', description = 'Displays on-screen HUD messages for weakpoint hits, parries, concussions, and limb procs.', default = true },
+        { key = 'showMessages', renderer = 'checkbox', name = 'Show Combat Messages', description = 'Displays on-screen HUD messages for weakpoint hits, parries, concussions, and limb procs.', default = false },
         { key = 'shieldRaiseKey', renderer = 'inputBinding', name = 'Active Shield Raise Key (Oblivion Guard)', description = 'Hold to physically raise and hold your equipped shield up in guard stance (default: V).', default = 'V', argument = { key = 'PM_ShieldRaise', type = 'action' } },
         { key = 'footworkExposureEnabled', renderer = 'checkbox', name = 'Directional Footwork & Flank Shock', description = 'Applies fatigue disruption when struck while backpedaling (+10) or flanked from behind (+14).', default = true },
         { key = 'assassinBackstabEnabled', renderer = 'checkbox', name = 'Rogue & Creature Rear Backstab (2.0x)', description = 'Allows 1H bladed rogues and weapon-wielding creatures to deal 2.0x backstab damage during rear exposure.', default = true },
@@ -49,7 +49,7 @@ I.Settings.registerGroup({
     name = '3. Zone Multipliers & Concussion Tuning',
     permanentStorage = true,
     settings = {
-        { key = 'headDmgMult', renderer = 'number', name = 'Headshot Damage Multiplier', description = 'Damage multiplier applied on direct head impacts.', default = 1.75, argument = { min = 1.0, max = 5.0 } },
+        { key = 'headDmgMult', renderer = 'number', name = 'Headshot Damage Multiplier', description = 'Damage multiplier applied on direct head impacts.', default = 1.25, argument = { min = 1.0, max = 5.0 } },
         { key = 'armDmgMult', renderer = 'number', name = 'Arm Hit Damage Multiplier', description = 'Damage multiplier applied on left or right arm impacts.', default = 0.85, argument = { min = 0.25, max = 2.0 } },
         { key = 'legDmgMult', renderer = 'number', name = 'Leg Hit Damage Multiplier', description = 'Damage multiplier applied on leg impacts.', default = 1.0, argument = { min = 0.25, max = 2.0 } },
         { key = 'headIntPenalty', renderer = 'number', name = 'Concussion Intelligence Drain', description = 'Temporary Intelligence reduction applied during a headshot concussion.', default = 15, argument = { integer = true, min = 0, max = 100 } },
@@ -60,7 +60,7 @@ I.Settings.registerGroup({
 })
 
 local PRESET_VALUES = {
-    standard = { headDmgMult = 1.75, slotArReduction = 15, headProcChance = 10, armProcChance = 20, legProcChance = 25, damageDecay = 0.65, sweetSpotScale = 1.0, momentumDmgPct = 4.5 },
+    standard = { headDmgMult = 1.25, slotArReduction = 15, headProcChance = 10, armProcChance = 20, legProcChance = 25, damageDecay = 0.65, sweetSpotScale = 1.0, momentumDmgPct = 4.5 },
     brutal   = { headDmgMult = 2.35, slotArReduction = 10, headProcChance = 28, armProcChance = 30, legProcChance = 35, damageDecay = 0.78, sweetSpotScale = 1.35, momentumDmgPct = 6.5 },
     tactical = { headDmgMult = 1.60, slotArReduction = 28, headProcChance = 12, armProcChance = 25, legProcChance = 30, damageDecay = 0.55, sweetSpotScale = 1.15, momentumDmgPct = 4.0 },
     arcade   = { headDmgMult = 2.00, slotArReduction = 8,  headProcChance = 22, armProcChance = 25, legProcChance = 30, damageDecay = 0.85, sweetSpotScale = 1.50, momentumDmgPct = 7.5 },
