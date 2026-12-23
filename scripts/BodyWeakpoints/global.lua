@@ -110,9 +110,13 @@ local function onDisarmActor(data)
     if not weapon or not weapon:isValid() then return end
 
     local yaw = target.rotation:getYaw()
-    local dropOffset = util.vector3(math.sin(yaw) * 35, math.cos(yaw) * 35, 10)
+    local dropPos = target.position + util.vector3(math.sin(yaw) * 35, math.cos(yaw) * 35, 2)
     if not target.cell then return end
-    weapon:teleport(target.cell, target.position + dropOffset)
+    if world.findGroundPos then
+        local okG, gPos = pcall(world.findGroundPos, target.cell, dropPos + util.vector3(0, 0, 48))
+        if okG and gPos then dropPos = gPos + util.vector3(0, 0, 2) end
+    end
+    weapon:teleport(target.cell, dropPos)
     if not types.Player.objectIsInstance(target) then
         target:sendEvent('BodyWeakpoints_DisarmedWeaponInfo', { weapon = weapon })
     end

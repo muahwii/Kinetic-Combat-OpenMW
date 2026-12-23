@@ -1017,7 +1017,7 @@ local function pm_evalActor3DHitbox(actor, myPos, maxRange, aimPitch)
 
     local rayPad = isCleaveTarget and 7.0
         or ((atkType == 'thrust') and 2.5
-        or ((atkType == 'chop') and 3.5
+        or ((atkType == 'chop') and 4.5
         or 5.0))
 
     local bestPerp, bestExactHit, bestClampedZ = 99999, nil, nil

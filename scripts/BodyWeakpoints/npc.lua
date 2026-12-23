@@ -1,3 +1,4 @@
+local animation = require('openmw.animation')
 local pm_npcBetaFlags = { masterModEnabled = true, enableLimbTrauma = true }
 local pm_traumaTimers = { weapon_arm = 0, shield_arm = 0, leg = 0, head = 0 }
 local pm_zoneDents = { head = 0, torso = 0, leftarm = 0, rightarm = 0, legs = 0 }
@@ -849,6 +850,53 @@ return {
             end
         end,
         PM_AllyShock = function(data) if not types.Actor.isDead(self) and math.random() <= 0.65 then pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 1.05) end end,
+        PM_HandleShove = function(data)
+            if types.Actor.isDead(self) or not data then return end
+            pcall(animation.playBlended, self, 'hit1', { loops = 0, priority = animation.PRIORITY.Hit })
+            pm_hesitateTimer = math.max(pm_hesitateTimer or 0, 0.55)
+            local fat = types.Actor.stats.dynamic.fatigue(self)
+            if fat then fat.current = math.max(0, fat.current - (data.poiseDamage or 26)) end
+            if data.attacker and data.attacker:isValid() then
+                local dir = self.position - data.attacker.position
+                dir = util.vector3(dir.x, dir.y, 0)
+                if dir:length() > 0.01 then
+                    dir = dir:normalize()
+                    local step = data.pushDist or 40
+                    local startPos = self.position + util.vector3(0, 0, 48)
+                    local okRay, ray = pcall(nearby.castRay, startPos, startPos + dir * (step + 24), { ignore = { self.object } })
+                    local safeDist = (okRay and ray and ray.hit) and math.max(0, ((ray.hitPos - startPos):length() - 24)) or step
+                    if safeDist >= 4 then
+                        core.sendGlobalEvent('PM_PushActor', { actor = self.object, pos = self.position + dir * safeDist })
+                    end
+                end
+            end
+        end,
+        PM_BladeClashResult = function(data)
+            if types.Actor.isDead(self) or not data then return end
+            pcall(animation.playBlended, self, 'hit1', { loops = 0, priority = animation.PRIORITY.Hit })
+            pm_hesitateTimer = math.max(pm_hesitateTimer or 0, data.wonByPlayer and 0.60 or 0.25)
+            local fat = types.Actor.stats.dynamic.fatigue(self)
+            local drain = data.fatigueDrain or (data.wonByPlayer and 24 or 12)
+            if fat then fat.current = math.max(0, fat.current - drain) end
+            if (data.chipDmg or 0) > 0 then
+                local hp = types.Actor.stats.dynamic.health(self)
+                if hp then hp.current = math.max(1, hp.current - data.chipDmg) end
+            end
+            if data.attacker and data.attacker:isValid() then
+                local dir = self.position - data.attacker.position
+                dir = util.vector3(dir.x, dir.y, 0)
+                if dir:length() > 0.01 then
+                    dir = dir:normalize()
+                    local step = data.pushDist or 36
+                    local startPos = self.position + util.vector3(0, 0, 48)
+                    local okRay, ray = pcall(nearby.castRay, startPos, startPos + dir * (step + 24), { ignore = { self.object } })
+                    local safeDist = (okRay and ray and ray.hit) and math.max(0, ((ray.hitPos - startPos):length() - 24)) or step
+                    if safeDist >= 4 then
+                        core.sendGlobalEvent('PM_PushActor', { actor = self.object, pos = self.position + dir * safeDist })
+                    end
+                end
+            end
+        end,
         PM_SyncPlayerPitch = function(data) if data and type(data.pitch) == 'number' then pm_playerCameraPitch = data.pitch end end,
         PM_SyncBetaFlags = function(f) if f then pm_npcBetaFlags = f end end,
         PM_ReceiveTraumaSpell = function(data) local fat = types.Actor.stats.dynamic.fatigue(self); if fat then fat.current = math.max(0, fat.current - 22) end end,

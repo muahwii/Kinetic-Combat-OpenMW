@@ -633,28 +633,35 @@ local function onTakeCleaveHit(data)
     isProcessingCleave = true
     pendingCleaveArmorPen = data.armorPen or 0.0
     pendingCleaveFatigue = data.fatigueDamage or 0
-    local okHit = pcall(function()
-        Combat.onHit({
-            attacker = data.attacker,
-            weapon = safeWeapon,
-            sourceType = data.isProjectile and Combat.ATTACK_SOURCE_TYPES.Ranged or Combat.ATTACK_SOURCE_TYPES.Melee,
-            hitPos = data.hitPos,
-            isWeaponCleave = true,
-            strength = 1.0,
-            successful = true,
-            damage = {
-                health = appliedDmg,
-                fatigue = pendingCleaveFatigue,
-            },
-        })
-    end)
-    if not okHit then
-        health.current = math.max(0, health.current - appliedDmg)
-        if pendingCleaveFatigue > 0 then
-            local fat = Actor.stats.dynamic.fatigue(self)
-            if fat then
-                fat.current = math.max(0, fat.current - pendingCleaveFatigue)
-            end
+    isProcessingCleave = true
+    pendingCleaveArmorPen = data.armorPen or 0.0
+    pendingCleaveFatigue = data.fatigueDamage or 0
+    local atkPayload = {
+        attacker = data.attacker,
+        weapon = safeWeapon,
+        sourceType = data.isProjectile and Combat.ATTACK_SOURCE_TYPES.Ranged or Combat.ATTACK_SOURCE_TYPES.Melee,
+        hitPos = data.hitPos,
+        isWeaponCleave = true,
+        strength = 1.0,
+        successful = true,
+        damage = {
+            health = appliedDmg,
+            fatigue = pendingCleaveFatigue,
+        },
+    }
+    pcall(function() Combat.onHit(atkPayload) end)
+    local finalDmg = math.max(1, math.floor(((atkPayload.damage and atkPayload.damage.health) or appliedDmg) + 0.5))
+    local finalFat = math.max(0, math.floor(((atkPayload.damage and atkPayload.damage.fatigue) or pendingCleaveFatigue) + 0.5))
+    if enforceNonLethal then
+        finalDmg = math.min(finalDmg, math.max(0, math.floor(currentHp - 1)))
+    end
+    if health.current >= currentHp and finalDmg > 0 then
+        health.current = math.max(0, currentHp - finalDmg)
+    end
+    if finalFat > 0 then
+        local fat = Actor.stats.dynamic.fatigue(self)
+        if fat then
+            fat.current = math.max(0, fat.current - finalFat)
         end
     end
     pendingCleaveArmorPen = 0.0
