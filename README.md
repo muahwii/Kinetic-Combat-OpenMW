@@ -1,4 +1,4 @@
-# Precision & Momentum: True 3D Combat Overhaul (v2.0.1)
+# Precision & Momentum: True 3D Combat Overhaul (v2.0.5)
 
 **For OpenMW 0.50 / 0.51 / 0.52+** *(100% pure Lua via `.omwscripts` with zero `.esp` edits Ã¢â‚¬â€ compatible out of the box with Tamriel Rebuilt, Project Cyrodiil, SHotN, and modded weapons/armor).*
 

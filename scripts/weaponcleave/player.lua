@@ -673,12 +673,22 @@ local okGenCrea, PM_GEN_CREA_BOXES = pcall(require, 'scripts.weaponcleave.creatu
 local pm_genCreatures = (okGenCrea and type(PM_GEN_CREA_BOXES) == 'table' and PM_GEN_CREA_BOXES.creatures) or {}
 local pm_genRaces     = (okGenCrea and type(PM_GEN_CREA_BOXES) == 'table' and PM_GEN_CREA_BOXES.races) or {}
 local pm_genNpcs      = (okGenCrea and type(PM_GEN_CREA_BOXES) == 'table' and PM_GEN_CREA_BOXES.npcs) or {}
+local function pm_isSaneExtent(v, maxVal)
+    return type(v) == 'number' and v == v and v > 1.0 and v <= maxVal
+end
+local function pm_clampFallbackBounds(fx, fy, fz, s)
+    local cx = pm_isSaneExtent(fx, 260.0) and fx or (18.0 * s)
+    local cy = pm_isSaneExtent(fy, 260.0) and fy or (18.0 * s)
+    local cz = pm_isSaneExtent(fz, 320.0) and fz or (62.0 * s)
+    return cx, cy, cz
+end
 local function pm_resolveExactEntityBounds(actor, fallbackHx, fallbackHy, fallbackHz)
     local s = math.max(0.1, actor.scale or 1.0)
+    fallbackHx, fallbackHy, fallbackHz = pm_clampFallbackBounds(fallbackHx, fallbackHy, fallbackHz, s)
     local recId = string.lower(tostring(actor.recordId or ''))
     if types.NPC.objectIsInstance(actor) then
         local nProf = pm_genNpcs[recId]
-        if nProf and nProf.hx and nProf.hy and nProf.hz then
+        if nProf and pm_isSaneExtent(nProf.hx, 220.0) and pm_isSaneExtent(nProf.hy, 220.0) and pm_isSaneExtent(nProf.hz, 260.0) then
             return math.max(5.0, nProf.hx * s), math.max(5.0, nProf.hy * s), math.max(8.0, nProf.hz * s)
         end
         local nRec = types.NPC.record(actor)
@@ -689,12 +699,17 @@ local function pm_resolveExactEntityBounds(actor, fallbackHx, fallbackHy, fallba
             local rhx = isFem and rProf.fHx or rProf.mHx
             local rhy = isFem and rProf.fHy or rProf.mHy
             local rhz = isFem and rProf.fHz or rProf.mHz
-            if rhx and rhy and rhz then return rhx * s, rhy * s, rhz * s end
+            if pm_isSaneExtent(rhx, 220.0) and pm_isSaneExtent(rhy, 220.0) and pm_isSaneExtent(rhz, 260.0) then
+                return rhx * s, rhy * s, rhz * s
+            end
         end
         return fallbackHx * 0.80, fallbackHy * 0.80, fallbackHz
     elseif types.Creature.objectIsInstance(actor) then
+        if string.find(recId, 'goblin', 1, true) ~= nil or string.find(recId, '_gob', 1, true) ~= nil or string.find(recId, 'riekling', 1, true) ~= nil then
+            return 16.0 * s, 16.0 * s, 56.0 * s
+        end
         local cProf = pm_genCreatures[recId]
-        if cProf and cProf.hx and cProf.hy and cProf.hz then
+        if cProf and pm_isSaneExtent(cProf.hx, 260.0) and pm_isSaneExtent(cProf.hy, 260.0) and pm_isSaneExtent(cProf.hz, 320.0) then
             return math.max(5.0, cProf.hx * s), math.max(5.0, cProf.hy * s), math.max(8.0, cProf.hz * s)
         end
         local isNetch = string.find(recId, 'netch', 1, true) ~= nil
@@ -877,6 +892,40 @@ local function pm_getActorCapsuleRig(actor)
         }
     end
 
+    -- 5b. Quadrupeds, Bears, Wolves, Boars, Durzogs, Kwama, Horkers & Shalk: Horizontal Spine Rig
+    if string.find(recId, 'wolf', 1, true) or string.find(recId, 'bear', 1, true) or string.find(recId, 'boar', 1, true)
+       or string.find(recId, 'durzog', 1, true) or string.find(recId, 'horker', 1, true) or string.find(recId, 'kwama', 1, true)
+       or string.find(recId, 'shalk', 1, true) or string.find(recId, 'slaughterfish', 1, true) or string.find(recId, 'dreugh', 1, true)
+       or string.find(recId, 'sabre', 1, true) or string.find(recId, 'horse', 1, true) or string.find(recId, 'stag', 1, true)
+       or string.find(recId, 'deer', 1, true) or string.find(recId, 'troll', 1, true) == false and (string.find(recId, '_fau_', 1, true) ~= nil) then
+        local hxB, hyB, hzB = pm_resolveExactEntityBounds(actor, rawHx, rawHy, rawHz)
+        local spineHalf = math.max(18.0 * s, math.min(68.0 * s, math.max(hxB, hyB) * 0.82))
+        local bodyR     = math.max(11.0 * s, math.min(28.0 * s, math.min(hxB, hyB) * 0.72))
+        local midZ      = math.max(14.0 * s, math.min(54.0 * s, hzB * 0.78))
+        return {
+            { zone = 'head',  p0 = ap + fwd * (spineHalf * 0.55) + util.vector3(0, 0, midZ * 1.05), p1 = ap + fwd * (spineHalf * 1.05) + util.vector3(0, 0, midZ * 1.12), r = bodyR * 0.72 },
+            { zone = 'torso', p0 = ap - fwd * (spineHalf * 0.35) + util.vector3(0, 0, midZ),        p1 = ap + fwd * (spineHalf * 0.50) + util.vector3(0, 0, midZ * 1.02), r = bodyR },
+            { zone = 'legs',  p0 = ap - fwd * (spineHalf * 0.90) + util.vector3(0, 0, midZ * 0.85), p1 = ap - fwd * (spineHalf * 0.35) + util.vector3(0, 0, midZ * 0.95), r = bodyR * 0.82 },
+        }
+    end
+
+    -- 5b. Quadrupeds, Bears, Wolves, Boars, Durzogs, Kwama, Horkers & Shalk: Horizontal Spine Rig
+    if string.find(recId, 'wolf', 1, true) or string.find(recId, 'bear', 1, true) or string.find(recId, 'boar', 1, true)
+       or string.find(recId, 'durzog', 1, true) or string.find(recId, 'horker', 1, true) or string.find(recId, 'kwama', 1, true)
+       or string.find(recId, 'shalk', 1, true) or string.find(recId, 'slaughterfish', 1, true) or string.find(recId, 'dreugh', 1, true)
+       or string.find(recId, 'sabre', 1, true) or string.find(recId, 'horse', 1, true) or string.find(recId, 'stag', 1, true)
+       or string.find(recId, 'deer', 1, true) or (string.find(recId, 'troll', 1, true) == nil and string.find(recId, '_fau_', 1, true) ~= nil) then
+        local hxB, hyB, hzB = pm_resolveExactEntityBounds(actor, rawHx, rawHy, rawHz)
+        local spineHalf = math.max(18.0 * s, math.min(68.0 * s, math.max(hxB, hyB) * 0.82))
+        local bodyR     = math.max(11.0 * s, math.min(28.0 * s, math.min(hxB, hyB) * 0.72))
+        local midZ      = math.max(14.0 * s, math.min(54.0 * s, hzB * 0.78))
+        return {
+            { zone = 'head',  p0 = ap + fwd * (spineHalf * 0.55) + util.vector3(0, 0, midZ * 1.05), p1 = ap + fwd * (spineHalf * 1.05) + util.vector3(0, 0, midZ * 1.12), r = bodyR * 0.72 },
+            { zone = 'torso', p0 = ap - fwd * (spineHalf * 0.35) + util.vector3(0, 0, midZ),        p1 = ap + fwd * (spineHalf * 0.50) + util.vector3(0, 0, midZ * 1.02), r = bodyR },
+            { zone = 'legs',  p0 = ap - fwd * (spineHalf * 0.90) + util.vector3(0, 0, midZ * 0.85), p1 = ap - fwd * (spineHalf * 0.35) + util.vector3(0, 0, midZ * 0.95), r = bodyR * 0.82 },
+        }
+    end
+
     -- 6. Centurion Spider / Mudcrab / Scrib: Compact Central Carapace/Chassis Only
     if string.find(recId, 'spider', 1, true) or string.find(recId, 'crab', 1, true) or string.find(recId, 'scrib', 1, true) then
         local isSpider = string.find(recId, 'spider', 1, true) ~= nil
@@ -887,15 +936,18 @@ local function pm_getActorCapsuleRig(actor)
         }
     end
 
-    -- 7. Atronachs / Bipedal Creatures (Skeleton, Dremora, Ogrim, Spriggan, Riekling, Centurion, etc.)
+    -- 7. Humanoid & Bipedal Creatures (Dremora, Golden Saint, Skeleton, Lich, Draugr, Ash Creatures, Werewolf, Troll, Ogrim, Giant, Spriggan, Goblin, Riekling, Centurion, Atronach)
     local hx, hy, hz = pm_resolveExactEntityBounds(actor, rawHx, rawHy, rawHz)
     local fullH = math.max(32.0, hz * 2.0)
     local isAtronach = string.find(recId, 'atronach', 1, true) ~= nil
-    local coreR = isAtronach and (13.5 * s) or math.max(6.5, math.min(34.0, math.min(hx, hy) * 0.85))
+    local coreR = isAtronach and (13.5 * s) or math.max(7.0, math.min(34.0, math.min(hx, hy) * 0.85))
+    local armR = math.max(4.0, coreR * 0.44)
     return {
         { zone = 'head',  p0 = ap + util.vector3(0, 0, fullH * 0.78), p1 = ap + util.vector3(0, 0, fullH * 0.96), r = coreR * 0.72 },
         { zone = 'torso', p0 = ap + util.vector3(0, 0, fullH * 0.44), p1 = ap + util.vector3(0, 0, fullH * 0.76), r = coreR },
         { zone = 'legs',  p0 = ap + util.vector3(0, 0, 4.0),          p1 = ap + util.vector3(0, 0, fullH * 0.42), r = coreR * 0.88 },
+        { zone = 'arm',   p0 = ap + util.vector3(0, 0, fullH * 0.48) - right * (coreR + 2.0), p1 = ap + util.vector3(0, 0, fullH * 0.72) - right * (coreR + 1.5), r = armR },
+        { zone = 'arm',   p0 = ap + util.vector3(0, 0, fullH * 0.48) + right * (coreR + 2.0), p1 = ap + util.vector3(0, 0, fullH * 0.72) + right * (coreR + 1.5), r = armR },
     }
 end
 
@@ -1101,6 +1153,7 @@ local function pm_checkWallStrike(swing)
     end
     return false
 end
+local pm_lastNativeCleaveTime = -100
 local function finishSwing()
     if activeSwing and not activeSwing.hasFirstTarget then pm_momentumStacks = 0 end
     if not activeSwing then return end
@@ -1109,10 +1162,11 @@ local function finishSwing()
         activeSwing.blocked = true
     end
     local w = activeSwing.weapon
+    local hadRecentNativeHit = (core.getSimulationTime() - (pm_lastNativeCleaveTime or -100)) < 0.55
     if activeSwing.wallHit then
         pm_triggerHandSting(w, true)
-    elseif not activeSwing.hasFirstTarget and not activeSwing.blocked then
-        if getSetting('heavyWhiffPenalty', true) and isTwoHandedMeleeWeapon(w) and (activeSwing.charge or 0.5) >= 0.55 then
+    elseif not activeSwing.hasFirstTarget and not activeSwing.blocked and not hadRecentNativeHit then
+        if getSetting('heavyWhiffPenalty', true) and isTwoHandedMeleeWeapon(w) and (activeSwing.charge or 0.5) >= 0.55 and (activeSwing.charge or 0.5) < 0.98 then
             pm_triggerHandSting(w, false)
             local wf = getWeightFactor(w)
             local penalty = (0.16 + wf * 0.20) * getHeavyWeaponSwingMult(w) * getAttributeRecoveryMult()
@@ -1154,6 +1208,7 @@ local function onCleaveTrigger(data)
     local dmg = data.rawDamage or 0
     if dmg <= 0 then return end
 
+    pm_lastNativeCleaveTime = now
     pendingRelease = nil
     activeProjectile = nil
     local window = getSetting('swingWindow', 0.40)
@@ -2006,17 +2061,18 @@ local function onUpdate(dt)
     wasAttackHeld = held
 
     if pendingRelease and not held then
-        if now > pendingRelease.expires or activeSwing then
+        if now > pendingRelease.expires or activeSwing or (now - (pm_lastNativeCleaveTime or -100)) < 0.45 then
             pendingRelease = nil
         elseif now >= (pendingRelease.activateAt or 0) and (pm_isOneHandCleaveWeapon(weapon) or pm_isDaggerWeaponPlayer(weapon) or isSingleTargetDragWeapon(weapon) or isTwoHandAnimPlaying()) then
             local baseDmg = getWhiffBaseDamage(weapon, pendingRelease.charge)
 
             local sincePrevEnd = now - (pm_lastSwingEndTime or -10)
             local isRhythmChain = (sincePrevEnd >= 0.15 and sincePrevEnd <= 0.65)
+            local whiffWin = math.min(getSetting('swingWindow', 0.40), 0.24)
             lastSwingStartTime = now
             activeSwing = {
                 startTime = now,
-                endTime = now + getSetting('swingWindow', 0.40),
+                endTime = now + whiffWin,
                 isRhythmChain = isRhythmChain,
                 weapon = weapon,
                 currentDamage = baseDmg,

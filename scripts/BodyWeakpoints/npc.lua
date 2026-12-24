@@ -361,8 +361,11 @@ local function pm_getNpcCompactBounds(actor)
             if rhx and rhy and rhz then return rhx * s, rhy * s, rhz * 2.0 * s end
         end
     elseif types.Creature.objectIsInstance(actor) then
+        if string.find(recId, 'goblin', 1, true) ~= nil or string.find(recId, '_gob', 1, true) ~= nil or string.find(recId, 'riekling', 1, true) ~= nil then
+            return 16.0 * s, 16.0 * s, 112.0 * s
+        end
         local cProf = pm_npcGenCreatures[recId]
-        if cProf and cProf.hx and cProf.hy and cProf.hz then
+        if cProf and type(cProf.hx) == 'number' and cProf.hx == cProf.hx and cProf.hx > 1.0 and cProf.hx <= 260.0 and type(cProf.hy) == 'number' and cProf.hy == cProf.hy and cProf.hy > 1.0 and cProf.hy <= 260.0 and type(cProf.hz) == 'number' and cProf.hz == cProf.hz and cProf.hz > 1.0 and cProf.hz <= 320.0 then
             return math.max(4.0, cProf.hx * s), math.max(4.0, cProf.hy * s), math.max(8.0, cProf.hz * 2.0 * s)
         end
     end

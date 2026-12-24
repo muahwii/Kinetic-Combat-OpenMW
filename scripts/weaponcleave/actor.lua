@@ -649,7 +649,19 @@ local function onTakeCleaveHit(data)
         },
     }
     pcall(function() Combat.onHit(atkPayload) end)
-    local finalDmg = math.max(1, math.floor(((atkPayload.damage and atkPayload.damage.health) or appliedDmg) + 0.5))
+    local postEngineDmg = (atkPayload.damage and atkPayload.damage.health)
+    if postEngineDmg ~= nil and postEngineDmg <= 0 and appliedDmg > 0 then
+        -- Engine blocked damage (e.g. Resist Normal Weapons on Scamps/Ghosts with non-magical/non-silver weapons)
+        pendingCleaveArmorPen = 0.0
+        pendingCleaveFatigue = 0
+        isProcessingCleave = false
+        if types.Player.objectIsInstance(data.attacker) then
+            data.attacker:sendEvent('BodyWeakpoints_Notify', { msg = 'Your weapon has no effect.' })
+        end
+        pcall(core.sound.playSound3d, 'Weapon Swish', self, { volume = 0.85, pitch = 1.25 })
+        return
+    end
+    local finalDmg = math.max(1, math.floor((postEngineDmg or appliedDmg) + 0.5))
     local finalFat = math.max(0, math.floor(((atkPayload.damage and atkPayload.damage.fatigue) or pendingCleaveFatigue) + 0.5))
     if enforceNonLethal then
         finalDmg = math.min(finalDmg, math.max(0, math.floor(currentHp - 1)))

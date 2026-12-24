@@ -11,6 +11,8 @@ I.Settings.registerGroup({
         { key = 'sweetSpotsEnabled', renderer = 'checkbox', name = 'Enable Weapon Sweet Spots & Mid-Shaft Sour-Spots', default = true },
         { key = 'shieldStopsCleave', renderer = 'checkbox', name = 'Square Shield Blocks Stop Cleave', default = true },
         { key = 'wallClankRecoil', renderer = 'checkbox', name = 'Wall & Stone Impact Hand-Sting', default = true },
+        { key = 'allowWhiffDrag', renderer = 'checkbox', name = 'Enable Whiff Swing-Drag Hit Detection', description = 'Allows dragged melee swings that begin in empty air to connect mid-arc.', default = true },
+        { key = 'heavyWhiffPenalty', renderer = 'checkbox', name = '2H Heavy Whiff Recoil & Follow-Through Audio', description = 'Applies follow-through recoil, recovery delay, and whoosh/fatigue audio when missing heavy two-handed swings.', default = true },
         { key = 'nonLethalSecondary', renderer = 'checkbox', name = 'Non-Lethal Secondary Cleave Targets', default = true },
         { key = 'swingWindow', renderer = 'number', name = 'Active Swing Drag Window (Seconds)', default = 0.40, argument = { min = 0.15, max = 1.00 } },
         { key = 'bladeArcCos', renderer = 'number', name = 'Blade Width (Cosine: Higher = Tighter)', default = 0.88, argument = { min = 0.30, max = 0.98 } },
